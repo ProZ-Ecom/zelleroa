@@ -132,8 +132,8 @@ export interface CustomerVariantDetailDto extends CustomerVariantListItemDto {
 
 /**
  * A single sellable style/design under a Product (e.g. Product "T-Shirt" ->
- * Style "V Neck T-Shirt"). Holds the style-level description/ingredients/etc,
- * and the Color variants the customer picks between.
+ * Style "V Neck T-Shirt"). Holds the style-level description and the Color
+ * variants the customer picks between.
  */
 export interface CustomerProductStyleDto {
   id: string; // Style UUID
@@ -143,11 +143,6 @@ export interface CustomerProductStyleDto {
   slug: string;
   shortDescription: string | null;
   description: string | null;
-  ingredients: string | null;
-  isReadyToMix: boolean;
-  cookingRecipe: string | null;
-  shelfLife: string | null;
-  vegType: "veg" | "nonveg" | "vegan" | "na";
   isDefault: boolean;
   /** Style-level fallback images, used when this Style has no Color split. */
   images: CustomerVariantImageDto[];
@@ -249,11 +244,6 @@ export interface CustomerStyleViewDto {
 /** A Style on its own page: everything the storefront needs to render it,
  *  plus the Product/brand/category context for breadcrumbs and fallbacks. */
 export interface CustomerStyleDetailDto extends CustomerStyleViewDto {
-  ingredients: string | null;
-  isReadyToMix: boolean;
-  cookingRecipe: string | null;
-  shelfLife: string | null;
-  vegType: "veg" | "nonveg" | "vegan" | "na";
   product: {
     id: string;
     name: string;

@@ -42,11 +42,8 @@ export default function AdminCategoriesPage() {
   const [onlyMissingImage, setOnlyMissingImage] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<CategoryListItem | null>(null);
 
-  const [levelFilter, setLevelFilter] = useState<"root" | "sub" | "all">("root");
-
   const { data, isLoading, error, refetch } = useCategories({
     pageSize: 500,
-    parentId: "all",
     search: search || undefined,
   });
 
@@ -56,28 +53,17 @@ export default function AdminCategoriesPage() {
 
   const allCategories = data?.success && data.data ? data.data : [];
 
-  const rootCategories = useMemo(
+  const mainCategories = useMemo(
     () => allCategories.filter((c) => !c.parentId).sort((a, b) => a.sortOrder - b.sortOrder),
     [allCategories]
   );
 
-  const subCategories = useMemo(
-      () => allCategories.filter((c) => !!c.parentId).sort((a, b) => a.sortOrder - b.sortOrder),
-      [allCategories]
-    );
-
   const visibleCategories = useMemo(() => {
-      let list = allCategories;
-      if (levelFilter === "root") {
-        list = rootCategories;
-      } else if (levelFilter === "sub") {
-        list = subCategories;
-      }
-      if (onlyMissingImage) {
-        list = list.filter((c) => !c.icon);
-      }
-      return list;
-    }, [allCategories, rootCategories, subCategories, levelFilter, onlyMissingImage]);
+    if (onlyMissingImage) {
+      return mainCategories.filter((c) => !c.icon);
+    }
+    return mainCategories;
+  }, [mainCategories, onlyMissingImage]);
 
   const missingImageCount = useMemo(
     () => visibleCategories.filter((c) => !c.icon).length,
@@ -285,41 +271,6 @@ export default function AdminCategoriesPage() {
           />
 
           <div className="mt-6 flex-1 min-h-0 flex flex-col">
-            {subCategories.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2 mb-4">
-                <button
-                  type="button"
-                  onClick={() => { setLevelFilter("root"); setPage(1); }}
-                  className={`px-3.5 py-1.5 text-xs font-semibold rounded-xl transition-all cursor-pointer ${levelFilter === "root"
-                      ? "bg-stone-900 text-[#D4AF37] shadow-sm"
-                      : "bg-white text-stone-600 hover:bg-stone-100 border border-stone-200"
-                    }`}
-                >
-                  Main Departments ({rootCategories.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setLevelFilter("sub"); setPage(1); }}
-                  className={`px-3.5 py-1.5 text-xs font-semibold rounded-xl transition-all cursor-pointer ${levelFilter === "sub"
-                      ? "bg-stone-900 text-[#D4AF37] shadow-sm"
-                      : "bg-white text-stone-600 hover:bg-stone-100 border border-stone-200"
-                    }`}
-                >
-                  Subcategories ({subCategories.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setLevelFilter("all"); setPage(1); }}
-                  className={`px-3.5 py-1.5 text-xs font-semibold rounded-xl transition-all cursor-pointer ${levelFilter === "all"
-                      ? "bg-stone-900 text-[#D4AF37] shadow-sm"
-                      : "bg-white text-stone-600 hover:bg-stone-100 border border-stone-200"
-                    }`}
-                >
-                  All Categories ({allCategories.length})
-                </button>
-              </div>
-            )}
-
             <DataTable
               columns={columns}
               data={visibleCategories}

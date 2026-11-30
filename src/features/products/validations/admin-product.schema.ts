@@ -1,8 +1,5 @@
 import { z } from "zod";
 
-export const vegTypeEnum = z.enum(["veg", "nonveg", "vegan", "na"]);
-export type VegType = z.infer<typeof vegTypeEnum>;
-
 export const productGenderEnum = z.enum(["men", "women", "kids", "unisex", "not_applicable"]);
 export type ProductGender = z.infer<typeof productGenderEnum>;
 

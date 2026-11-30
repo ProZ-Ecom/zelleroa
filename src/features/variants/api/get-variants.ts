@@ -16,6 +16,7 @@ import type {
   UpdateVariantUnitPriceInput,
   GenerateVariantsRequest,
   GenerateVariantsResponse,
+  ImportVariantRowRequest,
 } from "../types";
 
 export async function getCustomerVariants(
@@ -343,6 +344,11 @@ export async function bulkEditVariants(
     data
   );
   return response.data ?? [];
+}
+
+// Bulk Import Variant Row API
+export async function importAdminVariantRow(data: ImportVariantRowRequest) {
+  return apiClient.post<GenerateVariantsResponse>("/api/admin/variants/import", data);
 }
 
 // Variant Unit Prices API (unit + price combinations for an item)

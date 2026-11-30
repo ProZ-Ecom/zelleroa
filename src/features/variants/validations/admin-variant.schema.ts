@@ -1,7 +1,4 @@
 import { z } from "zod";
-import { vegTypeEnum } from "@/features/products/validations/admin-product.schema";
-
-export { vegTypeEnum };
 
 export const createAdminVariantSchema = z
   .object({
@@ -231,7 +228,6 @@ export const adminVariantListSchema = z
       .default([]),
     isActive: z.boolean().optional(),
     outOfStock: z.boolean().optional(),
-    vegType: z.enum(["veg", "nonveg", "vegan", "na"]).optional(),
     minPrice: z
       .number()
       .min(0, "minPrice must be greater than or equal to 0")
@@ -311,3 +307,45 @@ export const variantPriceHistoryQuerySchema = z
 export type VariantPriceHistoryQueryInput = z.infer<
   typeof variantPriceHistoryQuerySchema
 >;
+
+export const importOtherAttributeTokenSchema = z
+  .object({
+    attributeName: z.string().trim().min(1).optional(),
+    valueName: z.string().trim().min(1, "Attribute value cannot be empty"),
+  })
+  .strict();
+
+export const importVariantRowSchema = z
+  .object({
+    styleUuid: z
+      .string({ message: "Model (Style) is required" })
+      .trim()
+      .uuid("Invalid Style UUID format"),
+    colors: z.array(z.string().trim().min(1)).optional().default([]),
+    sizes: z.array(z.string().trim().min(1)).optional().default([]),
+    otherAttributes: z.array(importOtherAttributeTokenSchema).optional().default([]),
+    unitId: z
+      .string({ message: "Unit is required" })
+      .trim()
+      .uuid("Invalid Unit UUID format"),
+    unitValue: z.coerce
+      .number({ message: "Pack value must be a number" })
+      .gt(0, "Pack value must be greater than 0")
+      .optional()
+      .default(1),
+    defaultPrice: z.coerce
+      .number({ message: "Price override must be a valid number" })
+      .min(0, "Price cannot be negative")
+      .optional(),
+    initialStock: z.coerce
+      .number({ message: "Opening stock must be a whole number" })
+      .int("Opening stock must be a whole number")
+      .min(0, "Opening stock cannot be negative")
+      .optional()
+      .default(0),
+    activate: z.boolean().optional().default(true),
+  })
+  .strict();
+
+export type ImportVariantRowInput = z.infer<typeof importVariantRowSchema>;
+export type ImportVariantRowRequest = z.input<typeof importVariantRowSchema>;

@@ -161,7 +161,6 @@ export interface AdminVariantListParams {
   unitIds?: string[];
   isActive?: boolean;
   outOfStock?: boolean;
-  vegType?: "veg" | "nonveg" | "vegan" | "na";
   minPrice?: number;
   maxPrice?: number;
   sortBy?:
@@ -217,10 +216,6 @@ export interface AdminVariantsCountResponse {
   inactive: number;
   inStock: number;
   outOfStock: number;
-  veg: number;
-  nonveg: number;
-  vegan: number;
-  na: number;
   all: number;
 }
 
@@ -259,6 +254,8 @@ export type {
   GenerateVariantOptionInput,
   PreviewGenerateVariantsInput,
   ApplyVariantRemovalsInput,
+  ImportVariantRowInput,
+  ImportVariantRowRequest,
 } from "../validations/admin-variant.schema";
 export type {
   CreateVariantUnitPriceInput,

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
 import {
   useAdminProducts,
@@ -12,6 +13,7 @@ import {
 import { useCategories } from "@/features/categories/hooks";
 import { useBrands } from "@/features/brands/hooks";
 import { useHsnCodes } from "@/features/hsn-codes/hooks";
+import { getHsnCodes } from "@/features/hsn-codes/api/get-hsn-codes";
 import { DataTable } from "@/components/admin/data-table/DataTable";
 import {
   AdminPageHeader,
@@ -25,7 +27,10 @@ import { getImageUrl } from "@/lib/utils";
 import { ExcelImportDialog } from "@/components/common/ExcelImportDialog";
 import { NoImagePlaceholder } from "@/components/common/NoImagePlaceholder";
 import { MissingImageBanner } from "@/components/common/MissingImageBanner";
-import { createAdminProductSchema } from "@/features/products/validations/admin-product.schema";
+import {
+  createAdminProductSchema,
+  productGenderEnum,
+} from "@/features/products/validations/admin-product.schema";
 import { Select } from "@/components/ui/select";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FormModal } from "@/components/common/FormModal";
@@ -78,15 +83,32 @@ export default function AdminProductsPage() {
 
   // Reference queries for categories filter & modal form dropdowns
   const isModalOpen = isCreateOpen || isEditOpen || isImportOpen;
-  const { data: categoriesData } = useCategories({ pageSize: 100 });
+  const { data: categoriesData, isLoading: isLoadingCategories } = useCategories({ pageSize: 500 });
   const { data: brandsData } = useBrands(
     { limit: 100 },
-    { enabled: isModalOpen }
+    { enabled: isCreateOpen || isEditOpen }
   );
   const { data: hsnData } = useHsnCodes(
     { pageSize: 100 },
     { enabled: isModalOpen }
   );
+
+  // Fetch all pages of HSN Codes while Import modal is open so the Excel dropdown includes every active record
+  const { data: allHsnForImport, isLoading: isLoadingImportHsn } = useQuery({
+    queryKey: ["admin", "hsn-codes", "all-for-product-import"],
+    enabled: isImportOpen,
+    staleTime: 60 * 1000,
+    queryFn: async () => {
+      const first = await getHsnCodes({ page: 1, pageSize: 100 });
+      const list = [...(first.data ?? [])];
+      const totalPages = first.meta?.totalPages ?? 1;
+      for (let p = 2; p <= totalPages; p++) {
+        const res = await getHsnCodes({ page: p, pageSize: 100 });
+        list.push(...(res.data ?? []));
+      }
+      return list;
+    },
+  });
 
   const createMutation = useCreateProduct();
   const updateMutation = useUpdateProduct();
@@ -104,13 +126,15 @@ export default function AdminProductsPage() {
   const categories = categoriesData?.data ?? [];
   const brands = brandsData?.data ?? [];
   const hsnCodes = hsnData?.data ?? [];
+  const importHsnCodes = (allHsnForImport ?? hsnCodes).filter((h) => h.isActive !== false);
 
   // Filter Options for category dropdown in toolbar
   const categoryFilterOptions = useMemo(() => {
     return [
       { value: "", label: "All Categories" },
-      ...categories
+      ...[...categories]
         .filter((c: { parentId?: string | number | null }) => !c.parentId)
+        .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
         .map((c: { uuid?: string; id?: string | number; name: string }) => ({
           value: String(c.uuid || c.id),
           label: c.name,
@@ -118,10 +142,11 @@ export default function AdminProductsPage() {
     ];
   }, [categories]);
 
-  // Options for form dropdowns (strictly the master categories)
+  // Options for form dropdowns (strictly the master categories, sorted by sortOrder)
   const categoryOptions = useMemo(() => {
-    return categories
+    return [...categories]
       .filter((c: { parentId?: string | number | null }) => !c.parentId)
+      .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
       .map((c: { id?: string | number; uuid?: string; name: string; slug: string }) => ({
         value: String(c.id || c.uuid),
         label: c.name,
@@ -382,15 +407,44 @@ export default function AdminProductsPage() {
         onClose={() => setIsImportOpen(false)}
         title="Products"
         sampleFileName="products"
+        sampleLoading={isLoadingCategories || isLoadingImportHsn}
         columns={[
           { key: "name", header: "Product Name", required: true, info: "Product name, max 200 characters.", samples: ["Cotton Kurti", "Silk Saree", "Kids T-Shirt"] },
           { key: "slug", header: "Product Code", required: true, info: "Your part of the code (e.g. KURTI_01). Capital letters, spaces become _. The category code is added in front automatically.", samples: ["KURTI_01", "SAREE_01", "TSHIRT_01"] },
-          { key: "category", header: "Category Name", required: true, info: "Must match an existing category name exactly.", samples: ["Women", "Women", "Kids"] },
-          { key: "brand", header: "Brand Name", info: "Must match an existing brand name. First brand is used if blank.", samples: ["Zelleroa Couture", "Zelleroa Couture", "Zelleroa Kids"] },
-          { key: "hsn", header: "HSN Code", required: true, info: "Must match an existing HSN code (e.g. 6109).", samples: ["6104", "5007", "6109"] },
-          { key: "gender", header: "Gender", required: true, info: "One of: men, women, kids, unisex, not_applicable.", samples: ["women", "women", "kids"] },
+          {
+            key: "category",
+            header: "Category Name",
+            required: true,
+            info: "Select a created category from the dropdown.",
+            options: categoryOptions.map((c) => c.label),
+            samples: [
+              categoryOptions[0]?.label ?? "Women",
+              categoryOptions[1]?.label ?? categoryOptions[0]?.label ?? "Women",
+              categoryOptions[2]?.label ?? categoryOptions[0]?.label ?? "Kids",
+            ],
+          },
+          {
+            key: "hsn",
+            header: "HSN Code",
+            required: true,
+            info: "Select an existing HSN code from the dropdown (e.g. 6109).",
+            options: importHsnCodes.map((h) => h.code),
+            samples: [
+              importHsnCodes[0]?.code ?? "6104",
+              importHsnCodes[1]?.code ?? importHsnCodes[0]?.code ?? "5007",
+              importHsnCodes[2]?.code ?? importHsnCodes[0]?.code ?? "6109",
+            ],
+          },
+          {
+            key: "gender",
+            header: "Gender",
+            required: true,
+            info: "Select one from the dropdown: men, women, kids, unisex, not_applicable.",
+            options: [...productGenderEnum.options],
+            samples: ["women", "women", "kids"],
+          },
         ]}
-        hint="Category, Brand and HSN Code must already exist."
+        hint="Category and HSN Code must already exist (pick from the Excel cell dropdowns)."
         imageNotice="Product images cannot be sent in an Excel file. Imported products are created without one — open each product after the import and upload its images, along with its attributes."
         prepare={(row) => {
           const find = <T,>(list: T[], key: (item: T) => string, value: unknown) =>
@@ -399,14 +453,8 @@ export default function AdminProductsPage() {
           const category = find(categoryOptions, (c) => c.label, row.category);
           if (!category) return { error: `Category "${row.category ?? ""}" not found` };
 
-          let brandId: string | undefined = brandOptions[0]?.value;
-          if (row.brand !== undefined) {
-            const brand = find(brandOptions, (b) => b.label, row.brand);
-            if (!brand) return { error: `Brand "${row.brand}" not found` };
-            brandId = brand.value;
-          }
-
-          const hsn = hsnCodes.find((h) => h.code.trim().toLowerCase() === String(row.hsn ?? "").trim().toLowerCase());
+          const hsnRaw = String(row.hsn ?? "").trim().toLowerCase();
+          const hsn = importHsnCodes.find((h) => h.code.trim().toLowerCase() === hsnRaw);
           if (!hsn) return { error: `HSN code "${row.hsn ?? ""}" not found` };
 
           const prefix = category.slug ? `${category.slug.toUpperCase()}_` : "";
@@ -415,7 +463,6 @@ export default function AdminProductsPage() {
             name: row.name,
             slug: suffix ? `${prefix}${suffix}` : "",
             categoryId: category.value,
-            brandId,
             hsnCodeId: hsn.id,
             gender: typeof row.gender === "string" ? row.gender.toLowerCase().replace(/\s+/g, "_") : row.gender,
           };

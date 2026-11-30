@@ -110,7 +110,7 @@ export interface CustomerCategoryListParams {
   page?: number;
   pageSize?: number;
   search?: string;
-  sortBy?: "name" | "createdAt";
+  sortBy?: "name" | "createdAt" | "sortOrder";
   sortOrder?: "asc" | "desc";
 }
 

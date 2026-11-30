@@ -526,11 +526,6 @@ model Style {
   sku                            String?           @unique(map: "idx_item_sku") @db.VarChar(100)
   short_description              String?           @db.VarChar(500)
   description                    String?           @db.Text
-  ingredients                    String?           @db.Text
-  is_ready_to_mix                Boolean           @default(false) @map("is_ready_to_mix")
-  cooking_recipe                 String?           @map("cooking_recipe") @db.Text
-  shelf_life                     String?           @map("shelf_life") @db.VarChar(100)
-  veg_type                       products_veg_type @default(na)
   base_price                     Decimal           @default(0.00) @db.Decimal(10, 2)
   is_featured                    Boolean           @default(false)
   is_new_arrival                 Boolean           @default(false) @map("is_new_arrival")
@@ -3446,13 +3441,6 @@ enum users_status {
   active
   inactive
   banned
-}
-
-enum products_veg_type {
-  veg
-  nonveg
-  vegan
-  na
 }
 
 enum products_gender {

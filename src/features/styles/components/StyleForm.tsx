@@ -13,11 +13,8 @@ import {
 //
 // Fields come from the shared ItemEntityForm so the "Add Item" modal on the
 // Item List page, on the Product page and the sub-variant one all ask for the
-// same things. cookingRecipe has no field of its own - it is carried through
-// untouched so an edit never wipes a recipe saved elsewhere.
-export type StyleFormValues = ItemEntityFormValues & {
-  cookingRecipe?: string;
-};
+// same things.
+export type StyleFormValues = ItemEntityFormValues;
 
 interface StyleFormProps {
   initialData?: Partial<StyleFormValues>;
@@ -49,7 +46,7 @@ function StyleForm({
       brandDescription={
         !isLoadingBrands && brandOptions.length === 0
           ? "No active brands yet - add one on the Brands page first."
-          : "Leave blank to use the Product's brand. Only set this when this Style is a different brand."
+          : "Optional brand for this Style. Leave blank for no brand."
       }
       isEditing={isEditing}
       isLoading={isLoading}
@@ -61,9 +58,7 @@ function StyleForm({
       defaultItemDescription="Auto-selected on the product page"
       showPrice={true}
       priceDescription="Base price for this Style. What a customer pays can also be specified per size or variation."
-      onSubmit={(data: ItemEntityFormValues) =>
-        onSubmit({ ...data, cookingRecipe: initialData?.cookingRecipe ?? "" })
-      }
+      onSubmit={(data: ItemEntityFormValues) => onSubmit(data)}
     />
   );
 }
