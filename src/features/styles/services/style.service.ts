@@ -28,11 +28,6 @@ function formatAdminStyleResponse(item: {
   sku: string | null;
   short_description: string | null;
   description: string | null;
-  ingredients: string | null;
-  is_ready_to_mix: boolean;
-  cooking_recipe: string | null;
-  shelf_life: string | null;
-  veg_type: string;
   base_price: Prisma.Decimal | number;
   is_featured: boolean;
   is_new_arrival: boolean;
@@ -87,11 +82,6 @@ function formatAdminStyleResponse(item: {
     sku: item.sku,
     shortDescription: item.short_description,
     description: item.description,
-    ingredients: item.ingredients,
-    isReadyToMix: Boolean(item.is_ready_to_mix),
-    cookingRecipe: item.cooking_recipe,
-    shelfLife: item.shelf_life,
-    vegType: (item.veg_type as AdminStyleResponse["vegType"]) || "na",
     basePrice: Number(item.base_price ?? 0),
     isFeatured: Boolean(item.is_featured),
     isNewArrival: Boolean(item.is_new_arrival),
@@ -143,11 +133,10 @@ export const styleService = {
       throw ApiError.conflict(`An active style with slug '${data.slug}' already exists`);
     }
 
-    // A Style's brand is an override; blank means "same as the Product", so the
-    // admin answers brand once on the Product instead of at every level.
+    // Brand is assigned on the Style; leaving it blank stays null (never inherited from Product).
     const brandId = data.brandId
       ? await resolveActiveBrandId(data.brandId)
-      : product.brandId ?? null;
+      : null;
 
     const existingCount = await styleRepository.countActiveByProductId(product.id);
     const isDefault = data.isDefault ?? existingCount === 0;
@@ -161,11 +150,6 @@ export const styleService = {
       sku: data.sku ?? null,
       short_description: data.shortDescription ?? null,
       description: data.description ?? null,
-      ingredients: data.ingredients ?? null,
-      is_ready_to_mix: data.isReadyToMix ?? false,
-      cooking_recipe: data.cookingRecipe ?? null,
-      shelf_life: data.shelfLife ?? null,
-      veg_type: (data.vegType as Prisma.StyleUncheckedCreateInput["veg_type"]) ?? "na",
       base_price: data.basePrice ?? 0,
       is_featured: data.isFeatured ?? false,
       is_new_arrival: data.isNewArrival ?? false,
@@ -240,13 +224,6 @@ export const styleService = {
     if (data.sku !== undefined) updateData.sku = data.sku;
     if (data.shortDescription !== undefined) updateData.short_description = data.shortDescription;
     if (data.description !== undefined) updateData.description = data.description;
-    if (data.ingredients !== undefined) updateData.ingredients = data.ingredients;
-    if (data.isReadyToMix !== undefined) updateData.is_ready_to_mix = data.isReadyToMix;
-    if (data.cookingRecipe !== undefined) updateData.cooking_recipe = data.cookingRecipe;
-    if (data.shelfLife !== undefined) updateData.shelf_life = data.shelfLife;
-    if (data.vegType !== undefined) {
-      updateData.veg_type = data.vegType as Prisma.StyleUncheckedUpdateInput["veg_type"];
-    }
     if (data.basePrice !== undefined) updateData.base_price = data.basePrice;
     if (data.isFeatured !== undefined) updateData.is_featured = data.isFeatured;
     if (data.isNewArrival !== undefined) {
@@ -295,12 +272,8 @@ export const styleService = {
     let defaultStyle =
       result.data.find((i) => i.is_default) ?? result.data[0] ?? null;
     if (!defaultStyle) {
-      // The Style's brand simply mirrors the Product's, and stays null when the
-      // Product has none - Style.brandId is only an override. This used to grab
-      // the first brand in the database instead, which silently branded the
-      // Style as something unrelated, and refused to create it when there was
-      // no brand at all.
-      const brandId = product.brandId ?? null;
+      // Brand is assigned per Style; auto-created default Styles start unbranded (null).
+      const brandId = null;
 
       let defaultSlug = `${product.slug}-style`.substring(0, 220);
       const existingSlug = await styleRepository.findBySlug(defaultSlug);
@@ -317,11 +290,6 @@ export const styleService = {
         sku: null,
         short_description: null,
         description: null,
-        ingredients: null,
-        is_ready_to_mix: false,
-        cooking_recipe: null,
-        shelf_life: null,
-        veg_type: "na",
         base_price: 0,
         is_featured: false,
         is_new_arrival: false,

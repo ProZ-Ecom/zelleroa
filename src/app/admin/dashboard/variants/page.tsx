@@ -3,16 +3,24 @@
 import { useState, useEffect, useMemo } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
 import {
   useVariants,
   useVariantUnitPrices,
   useCreateVariant,
   useUpdateVariant,
+  useImportVariantRow,
   useDeleteVariant,
 } from "@/features/variants/hooks";
 import { toast } from "@/components/ui/Toast";
 import { useProducts } from "@/features/products/hooks";
+import { getAdminProducts } from "@/features/products/api/get-products";
+import { getAdminStyleList } from "@/features/styles/api/get-styles";
 import { useUnits } from "@/features/units/hooks";
+import { getUnits } from "@/features/units/api/get-units";
+import { getAdminAttributes } from "@/features/attributes/api/get-attributes";
+import { ExcelImportDialog } from "@/components/common/ExcelImportDialog";
+import { importVariantRowSchema } from "@/features/variants/validations/admin-variant.schema";
 import { formatMeasurementLabel } from "@/features/variants/utils/measurement.util";
 import { DataTable } from "@/components/admin/data-table/DataTable";
 import {
@@ -48,6 +56,7 @@ import {
   Loader2,
   ArrowLeftRight,
   AlertCircle,
+  Upload,
 } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { AdminVariantResponse } from "@/features/variants/types";
@@ -61,6 +70,57 @@ import {
 import { CanAct } from "@/features/access";
 
 type ViewMode = "table" | "cards";
+
+function parseVariantImportBool(
+  val: unknown,
+  fieldLabel: string,
+  fallback: boolean
+): { value: boolean } | { error: string } {
+  if (val === undefined || val === null || String(val).trim() === "") {
+    return { value: fallback };
+  }
+  const normalized = String(val).trim().toLowerCase();
+  if (normalized === "yes" || normalized === "true" || normalized === "1") {
+    return { value: true };
+  }
+  if (normalized === "no" || normalized === "false" || normalized === "0") {
+    return { value: false };
+  }
+  return { error: `Invalid ${fieldLabel} value "${String(val)}". Use Yes or No.` };
+}
+
+function splitImportList(raw: unknown): string[] {
+  if (raw === undefined || raw === null) return [];
+  const list = String(raw)
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  return Array.from(new Set(list));
+}
+
+function parseOtherAttributesCell(
+  raw: unknown
+): Array<{ attributeName?: string; valueName: string }> {
+  if (raw === undefined || raw === null) return [];
+  const segments = String(raw)
+    .split(/[;|,]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const tokens: Array<{ attributeName?: string; valueName: string }> = [];
+  let activePrefix: string | undefined;
+  for (const seg of segments) {
+    const colonIdx = seg.indexOf(":");
+    if (colonIdx > -1) {
+      const attr = seg.slice(0, colonIdx).trim();
+      const val = seg.slice(colonIdx + 1).trim();
+      if (attr) activePrefix = attr;
+      if (val) tokens.push({ attributeName: attr || undefined, valueName: val });
+    } else {
+      tokens.push({ attributeName: activePrefix, valueName: seg });
+    }
+  }
+  return tokens;
+}
 
 export default function AdminVariantsPage() {
   const [search, setSearch] = useState("");
@@ -78,6 +138,7 @@ export default function AdminVariantsPage() {
 
   // Add Stepper State
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [isImportOpen, setIsImportOpen] = useState(false);
   const [createStep, setCreateStep] = useState<1 | 2 | 3 | 4>(1);
   const [createdVariant, setCreatedVariant] = useState<{
     id: string;
@@ -112,8 +173,74 @@ export default function AdminVariantsPage() {
   const { data: productsData } = useProducts({ pageSize: 100 });
   const { data: unitsData } = useUnits({ pageSize: 100 });
 
+  // Reference datasets for the Bulk Variant Import modal (fetched lazily only while open).
+  const { data: allProductsForImport, isLoading: isLoadingImportProducts } = useQuery({
+    queryKey: ["admin", "products", "all-for-variant-import"],
+    enabled: isImportOpen,
+    staleTime: 60 * 1000,
+    queryFn: async () => {
+      const first = await getAdminProducts({ page: 1, pageSize: 100, isActive: true, sortBy: "name", sortOrder: "asc" });
+      const list = [...(first.data ?? [])];
+      const totalPages = first.meta?.totalPages ?? 1;
+      for (let p = 2; p <= totalPages; p++) {
+        const res = await getAdminProducts({ page: p, pageSize: 100, isActive: true, sortBy: "name", sortOrder: "asc" });
+        list.push(...(res.data ?? []));
+      }
+      return list;
+    },
+  });
+
+  const { data: allStylesForImport, isLoading: isLoadingImportStyles } = useQuery({
+    queryKey: ["admin", "styles", "all-for-variant-import"],
+    enabled: isImportOpen,
+    staleTime: 60 * 1000,
+    queryFn: async () => {
+      const first = await getAdminStyleList({ page: 1, pageSize: 100, isActive: true });
+      const list = [...(first.data ?? [])];
+      const totalPages = first.meta?.totalPages ?? 1;
+      for (let p = 2; p <= totalPages; p++) {
+        const res = await getAdminStyleList({ page: p, pageSize: 100, isActive: true });
+        list.push(...(res.data ?? []));
+      }
+      return list;
+    },
+  });
+
+  const { data: allUnitsForImport, isLoading: isLoadingImportUnits } = useQuery({
+    queryKey: ["admin", "units", "all-for-variant-import"],
+    enabled: isImportOpen,
+    staleTime: 60 * 1000,
+    queryFn: async () => {
+      const first = await getUnits({ page: 1, pageSize: 100 });
+      const list = [...(first.data ?? [])];
+      const totalPages = first.meta?.totalPages ?? 1;
+      for (let p = 2; p <= totalPages; p++) {
+        const res = await getUnits({ page: p, pageSize: 100 });
+        list.push(...(res.data ?? []));
+      }
+      return list;
+    },
+  });
+
+  const { data: allAttributesForImport, isLoading: isLoadingImportAttributes } = useQuery({
+    queryKey: ["admin", "attributes", "all-for-variant-import"],
+    enabled: isImportOpen,
+    staleTime: 60 * 1000,
+    queryFn: async () => {
+      const first = await getAdminAttributes({ page: 1, pageSize: 100 });
+      const list = [...(first.data ?? [])];
+      const totalPages = first.meta?.totalPages ?? 1;
+      for (let p = 2; p <= totalPages; p++) {
+        const res = await getAdminAttributes({ page: p, pageSize: 100 });
+        list.push(...(res.data ?? []));
+      }
+      return list;
+    },
+  });
+
   const createMutation = useCreateVariant();
   const updateMutation = useUpdateVariant();
+  const importMutation = useImportVariantRow();
   const deleteMutation = useDeleteVariant();
 
   // Unit prices for the newly created item in the modal stepper
@@ -126,6 +253,58 @@ export default function AdminVariantsPage() {
   const variants = data?.data ?? [];
   const products = productsData?.data ?? [];
   const units = unitsData?.data ?? [];
+
+  const importProducts = useMemo(
+    () => (allProductsForImport ?? []).filter((p) => p.isActive !== false),
+    [allProductsForImport]
+  );
+  const importStyles = useMemo(
+    () => (allStylesForImport ?? []).filter((s) => s.isActive !== false),
+    [allStylesForImport]
+  );
+  const importUnits = useMemo(
+    () => (allUnitsForImport ?? unitsData?.data ?? []).filter((u) => u.isActive !== false),
+    [allUnitsForImport, unitsData?.data]
+  );
+  const importAttributes = useMemo(
+    () => (allAttributesForImport ?? []).filter((a) => a.isActive !== false),
+    [allAttributesForImport]
+  );
+
+  const importProductNames = useMemo(
+    () => [...importProducts].sort((a, b) => a.name.localeCompare(b.name)).map((p) => p.name),
+    [importProducts]
+  );
+  const importStyleNames = useMemo(
+    () => [...importStyles].sort((a, b) => a.name.localeCompare(b.name)).map((s) => s.name),
+    [importStyles]
+  );
+  const importUnitNames = useMemo(
+    () => [...importUnits].sort((a, b) => a.name.localeCompare(b.name)).map((u) => u.name),
+    [importUnits]
+  );
+  const importColorNames = useMemo(() => {
+    const names = importAttributes
+      .filter((a) => a.type === "color")
+      .flatMap((a) => a.values.filter((v) => v.isActive !== false).map((v) => v.value));
+    return Array.from(new Set(names)).sort((a, b) => a.localeCompare(b));
+  }, [importAttributes]);
+  const importSizeNames = useMemo(() => {
+    const sizeAttrs = importAttributes.filter(
+      (a) => a.type !== "color" && (/size/i.test(a.name) || /size/i.test(a.slug))
+    );
+    const pool = sizeAttrs.length > 0 ? sizeAttrs : importAttributes.filter((a) => a.type !== "color");
+    const names = pool.flatMap((a) => a.values.filter((v) => v.isActive !== false).map((v) => v.value));
+    return Array.from(new Set(names));
+  }, [importAttributes]);
+  const importOtherAttrOptions = useMemo(() => {
+    const others = importAttributes.filter(
+      (a) => a.type !== "color" && !/size/i.test(a.name) && !/size/i.test(a.slug)
+    );
+    return others.flatMap((a) =>
+      a.values.filter((v) => v.isActive !== false).map((v) => `${a.name}: ${v.value}`)
+    );
+  }, [importAttributes]);
 
   const totalItems = data?.meta?.total ?? variants.length;
   const totalPages =
@@ -607,6 +786,15 @@ export default function AdminVariantsPage() {
 
               <CanAct action="CREATE">
                 <Button
+                  variant="outline"
+                  onClick={() => setIsImportOpen(true)}
+                  className="h-11 rounded-xl px-5 text-sm font-semibold"
+                >
+                  <Upload className="mr-2 h-4 w-4" />
+                  Import
+                </Button>
+
+                <Button
                   onClick={() => {
                     setCreateStep(1);
                     setCreatedVariant(null);
@@ -758,6 +946,245 @@ export default function AdminVariantsPage() {
           </div>
         </div>
       </AdminContent>
+
+      {/* IMPORT VARIANTS MODAL */}
+      <ExcelImportDialog
+        open={isImportOpen}
+        onClose={() => setIsImportOpen(false)}
+        title="Variants"
+        sampleFileName="variants"
+        sampleLoading={
+          isLoadingImportProducts ||
+          isLoadingImportStyles ||
+          isLoadingImportUnits ||
+          isLoadingImportAttributes
+        }
+        columns={[
+          {
+            key: "product",
+            header: "Product Name",
+            required: true,
+            info: "Select an existing Product from the dropdown.",
+            options: importProductNames,
+            samples: [
+              importStyles[0]?.productName || importProductNames[0] || "Shirts",
+              importStyles[1]?.productName || importProductNames[0] || "Shirts",
+            ],
+          },
+          {
+            key: "style",
+            header: "Model (Style)",
+            required: true,
+            info: "Select an existing Model (Style) belonging to that Product (name or style code).",
+            options: importStyleNames,
+            samples: [
+              importStyles[0]?.name || "Formal Shirts",
+              importStyles[1]?.name || importStyles[0]?.name || "Casual Shirts",
+            ],
+          },
+          {
+            key: "colors",
+            header: "Colors",
+            info: "Pick from dropdown or enter comma-separated colors (e.g. Classic Black, Pure White). Leave blank if product has no color attribute.",
+            options: importColorNames,
+            dropdownStrict: false,
+            samples: [
+              importColorNames.slice(0, 2).join(", ") || "Classic Black, Pure White",
+              importColorNames[0] || "Classic Black",
+            ],
+          },
+          {
+            key: "sizes",
+            header: "Sizes",
+            info: "Pick from dropdown or enter comma-separated sizes (e.g. S, M, L, XL). Leave blank if not used.",
+            options: importSizeNames,
+            dropdownStrict: false,
+            samples: [
+              importSizeNames.slice(0, 3).join(", ") || "S, M, L",
+              importSizeNames.slice(0, 2).join(", ") || "M, L",
+            ],
+          },
+          {
+            key: "otherAttributes",
+            header: "Other Attributes",
+            info: "Optional other product attributes like Fit or Material (e.g. Fits: Regular Fit, Slim fit). Comma-separated.",
+            options: importOtherAttrOptions,
+            dropdownStrict: false,
+            samples: ["", ""],
+          },
+          {
+            key: "unit",
+            header: "Unit",
+            required: true,
+            info: "Select the Unit from the dropdown (e.g. Pieces, Medium, Gram).",
+            options: importUnitNames,
+            samples: [
+              importUnitNames[0] || "Pieces",
+              importUnitNames[0] || "Pieces",
+            ],
+          },
+          {
+            key: "unitValue",
+            header: "Pack Value",
+            type: "number",
+            info: "Optional pack quantity (> 0) for non-attributed pack items (e.g. 250 for 250g). Defaults to 1.",
+            samples: ["", ""],
+          },
+          {
+            key: "defaultPrice",
+            header: "Price Override (₹)",
+            type: "number",
+            info: "Optional price (>= 0). Leave blank to use the Model (Style)'s base price.",
+            samples: ["", ""],
+          },
+          {
+            key: "initialStock",
+            header: "Opening Stock",
+            type: "number",
+            info: "Optional whole number >= 0 (defaults to 0).",
+            samples: [0, 0],
+          },
+          {
+            key: "activate",
+            header: "Active",
+            info: "Yes or No (defaults to Yes).",
+            options: ["Yes", "No"],
+            samples: ["Yes", "Yes"],
+          },
+        ]}
+        hint="Product, Model (Style), Unit, and configured Attributes must already exist. Colors/Sizes support one value from the dropdown or multiple comma-separated values."
+        imageNotice="Color images cannot be sent in an Excel file. Open the Style or Variant afterwards to upload photos per color."
+        prepare={(row) => {
+          const eq = (a: string, b: unknown) =>
+            a.trim().toLowerCase() === String(b ?? "").trim().toLowerCase();
+
+          const productRaw = String(row.product ?? "").trim();
+          if (!productRaw) return { error: "Product Name is required" };
+          const matchedProduct = importProducts.find((p) => eq(p.name, productRaw));
+          if (!matchedProduct) return { error: `Product "${productRaw}" not found` };
+
+          const styleRaw = String(row.style ?? "").trim();
+          if (!styleRaw) return { error: "Model (Style) is required" };
+          const matchedStyle = importStyles.find(
+            (s) =>
+              s.productId === matchedProduct.id &&
+              (eq(s.name, styleRaw) || eq(s.slug, styleRaw))
+          );
+          if (!matchedStyle) {
+            const elsewhere = importStyles.find(
+              (s) => eq(s.name, styleRaw) || eq(s.slug, styleRaw)
+            );
+            if (elsewhere) {
+              return {
+                error: `Model "${styleRaw}" belongs to "${elsewhere.productName}", not "${matchedProduct.name}"`,
+              };
+            }
+            return { error: `Model "${styleRaw}" not found under "${matchedProduct.name}"` };
+          }
+
+          const unitRaw = String(row.unit ?? "").trim();
+          if (!unitRaw) return { error: "Unit is required" };
+          const matchedUnit = importUnits.find(
+            (u) => eq(u.name, unitRaw) || eq(u.code, unitRaw)
+          );
+          if (!matchedUnit) return { error: `Unit "${unitRaw}" not found` };
+
+          const colors = splitImportList(row.colors);
+          const colorAttrs = importAttributes.filter((a) => a.type === "color");
+          if (colors.length > 0 && colorAttrs.length > 0) {
+            for (const c of colors) {
+              const colonIdx = c.indexOf(":");
+              const cVal = colonIdx > -1 ? c.slice(colonIdx + 1).trim() : c;
+              const exists = colorAttrs.some((a) =>
+                a.values.some((v) => v.isActive !== false && eq(v.value, cVal))
+              );
+              if (!exists) return { error: `Color "${c}" not found in Attributes` };
+            }
+          }
+
+          const sizes = splitImportList(row.sizes);
+          const nonColorAttrs = importAttributes.filter((a) => a.type !== "color");
+          if (sizes.length > 0 && nonColorAttrs.length > 0) {
+            for (const s of sizes) {
+              const colonIdx = s.indexOf(":");
+              const sVal = colonIdx > -1 ? s.slice(colonIdx + 1).trim() : s;
+              const exists = nonColorAttrs.some((a) =>
+                a.values.some((v) => v.isActive !== false && eq(v.value, sVal))
+              );
+              if (!exists) return { error: `Size "${s}" not found in Attributes` };
+            }
+          }
+
+          const otherAttributes = parseOtherAttributesCell(row.otherAttributes);
+          for (const token of otherAttributes) {
+            const scoped = token.attributeName
+              ? importAttributes.filter(
+                  (a) => eq(a.name, token.attributeName) || eq(a.slug, token.attributeName)
+                )
+              : importAttributes;
+            if (token.attributeName && scoped.length === 0) {
+              return { error: `Attribute "${token.attributeName}" not found` };
+            }
+            const exists = scoped.some((a) =>
+              a.values.some((v) => v.isActive !== false && eq(v.value, token.valueName))
+            );
+            if (!exists) {
+              return {
+                error: `Attribute value "${
+                  token.attributeName ? `${token.attributeName}: ${token.valueName}` : token.valueName
+                }" not found`,
+              };
+            }
+          }
+
+          let unitValue = 1;
+          if (row.unitValue !== undefined) {
+            const num = Number(row.unitValue);
+            if (!Number.isFinite(num) || num <= 0) {
+              return { error: "Pack Value must be greater than 0" };
+            }
+            unitValue = num;
+          }
+
+          let defaultPrice: number | undefined;
+          if (row.defaultPrice !== undefined) {
+            const num = Number(row.defaultPrice);
+            if (!Number.isFinite(num) || num < 0) {
+              return { error: "Price Override must be a non-negative number" };
+            }
+            defaultPrice = num;
+          }
+
+          let initialStock = 0;
+          if (row.initialStock !== undefined) {
+            const num = Number(row.initialStock);
+            if (!Number.isFinite(num) || !Number.isInteger(num) || num < 0) {
+              return { error: "Opening Stock must be a non-negative whole number" };
+            }
+            initialStock = num;
+          }
+
+          const activateRes = parseVariantImportBool(row.activate, "Active", true);
+          if ("error" in activateRes) return activateRes;
+
+          return {
+            styleUuid: matchedStyle.id,
+            colors,
+            sizes,
+            otherAttributes,
+            unitId: matchedUnit.id,
+            unitValue,
+            ...(defaultPrice !== undefined ? { defaultPrice } : {}),
+            initialStock,
+            activate: activateRes.value,
+          };
+        }}
+        schema={importVariantRowSchema}
+        createRow={(payload) => importMutation.mutateAsync(payload as never)}
+        onImported={() => {
+          refetch();
+        }}
+      />
 
       {/* CREATE MODAL WITH STEPPER & STOREFRONT CARD PREVIEW */}
       <FormModal

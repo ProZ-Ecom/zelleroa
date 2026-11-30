@@ -139,7 +139,6 @@ function ShopAllContent() {
   const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>([]);
   const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
   const [stockStatus, setStockStatus] = useState<"all" | "in_stock" | "out_of_stock">("all");
-  const [vegType, setVegType] = useState<"all" | "veg" | "non_veg" | "vegan">("all");
   const [minPrice, setMinPrice] = useState(0);
   const [maxPrice, setMaxPrice] = useState(1000);
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
@@ -292,14 +291,6 @@ function ShopAllContent() {
 
   const inStockParam =
     stockStatus === "in_stock" ? true : stockStatus === "out_of_stock" ? false : undefined;
-  const vegTypeParam =
-    vegType === "veg"
-      ? ("veg" as const)
-      : vegType === "non_veg"
-        ? ("non_veg" as const)
-        : vegType === "vegan"
-          ? ("vegan" as const)
-          : undefined;
 
   // Query the listing as Styles - one card per Style (Postman: POST /api/customer/styles)
   const {
@@ -318,7 +309,6 @@ function ShopAllContent() {
     minPrice: minPrice > 0 ? minPrice : undefined,
     maxPrice: maxPrice < 1000 ? maxPrice : undefined,
     inStock: inStockParam,
-    vegType: vegTypeParam,
     gender: genderFilter === "all" ? undefined : genderFilter,
     sortBy: activeSort.sortBy,
     sortOrder: activeSort.sortOrder,
@@ -414,7 +404,6 @@ function ShopAllContent() {
     selectedCategoryIds.length > 0 ||
     selectedProductIds.length > 0 ||
     stockStatus !== "all" ||
-    vegType !== "all" ||
     Boolean(genderFilter && genderFilter !== "all") ||
     minPrice > 0 ||
     maxPrice < 1000 ||
@@ -428,7 +417,6 @@ function ShopAllContent() {
     setSelectedCategoryIds([]);
     setSelectedProductIds([]);
     setStockStatus("all");
-    setVegType("all");
     setGenderFilter(undefined);
     setMinPrice(0);
     setMaxPrice(1000);
@@ -441,7 +429,6 @@ function ShopAllContent() {
     selectedCategoryIds.length > 0,
     selectedProductIds.length > 0,
     stockStatus !== "all",
-    vegType !== "all",
     Boolean(genderFilter && genderFilter !== "all"),
     minPrice > 0 || maxPrice < 1000,
     sortKey !== "createdAt_desc",
@@ -614,12 +601,6 @@ function ShopAllContent() {
               stockStatus={stockStatus}
               onStockStatusChange={(val) => {
                 setStockStatus(val);
-                setPage(1);
-                scrollToCatalogTop();
-              }}
-              vegType={vegType}
-              onVegTypeChange={(val) => {
-                setVegType(val);
                 setPage(1);
                 scrollToCatalogTop();
               }}

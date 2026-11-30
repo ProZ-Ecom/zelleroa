@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { AlertTriangle, Download, FileSpreadsheet, Upload } from "lucide-react";
 import { readSheet } from "read-excel-file/browser";
-import writeExcelFile from "write-excel-file/browser";
+import writeExcelFile, { type Feature } from "write-excel-file/browser";
 import type { ZodType } from "zod";
 import { FormModal } from "@/components/common/FormModal";
 import { Button } from "@/components/ui/button";
@@ -23,6 +23,10 @@ export interface ImportColumn {
   info?: string;
   required?: boolean;
   type?: "text" | "number";
+  /** Allowed values rendered as an Excel Data Validation dropdown in the sample file. */
+  options?: string[];
+  /** When false, Excel shows the dropdown list without blocking custom/comma-separated entries. Defaults to true. */
+  dropdownStrict?: boolean;
 }
 
 interface ExcelImportDialogProps {
@@ -47,6 +51,8 @@ interface ExcelImportDialogProps {
    * user knows the import leaves something for them to finish.
    */
   imageNotice?: string;
+  /** Disable sample download briefly while dropdown options are still loading. */
+  sampleLoading?: boolean;
 }
 
 type RowStatus = "valid" | "invalid" | "created" | "failed";
@@ -65,6 +71,90 @@ function errorMessage(err: unknown) {
   return err instanceof Error ? err.message : "Failed";
 }
 
+function toExcelCol(columnIndex: number): string {
+  let index = columnIndex;
+  let col = "";
+  while (index >= 0) {
+    col = String.fromCharCode(65 + (index % 26)) + col;
+    index = Math.floor(index / 26) - 1;
+  }
+  return col;
+}
+
+function toSafeSheetName(name: string): string {
+  return (
+    name
+      .replace(/[:\\/?*\[\]]/g, " ")
+      .trim()
+      .slice(0, 31) || "Data"
+  );
+}
+
+const OPTIONS_SHEET_NAME = "_Options";
+
+const OPTIONS_NAME_PREFIX = "OptList_";
+
+function buildDropdownFeature(
+  dropdowns: Array<{ colIndex: number; count: number; strict?: boolean }>
+): Feature<File | Blob | ArrayBuffer> {
+  return {
+    files: {
+      transform: {
+        "xl/workbook.xml": {
+          transformElementAttributes(tagName, attributes, index) {
+            if (tagName === "sheet" && index === 1) {
+              return { ...attributes, state: "hidden" };
+            }
+            return attributes;
+          },
+          transform(xml) {
+            // [MS-XLSX] §2.2.2.3 forbids direct cross-sheet `!` references inside <dataValidation><formula1>;
+            // expose each hidden _Options column via a workbook-level <definedName> instead.
+            const defs = dropdowns
+              .map(({ count }, optIdx) => {
+                if (count <= 0) return "";
+                const optCol = toExcelCol(optIdx);
+                return `<definedName name="${OPTIONS_NAME_PREFIX}${optIdx}">'${OPTIONS_SHEET_NAME}'!$${optCol}$2:$${optCol}$${count + 1}</definedName>`;
+              })
+              .filter(Boolean);
+            if (defs.length === 0) return xml;
+            const block = `<definedNames>${defs.join("")}</definedNames>`;
+            if (xml.includes("<definedNames/>")) {
+              return xml.replace("<definedNames/>", block);
+            }
+            return xml.replace(
+              /<\/sheets>/,
+              `</sheets>${block}`
+            );
+          },
+        },
+        "xl/worksheets/sheet{id}.xml": {
+          transform(xml, _sheetOptions, { sheetIndex }) {
+            if (sheetIndex !== 0 || dropdowns.length === 0) return xml;
+            const rules = dropdowns
+              .map(({ colIndex, count, strict }, optIdx) => {
+                if (count <= 0) return "";
+                const targetCol = toExcelCol(colIndex);
+                const sqref = `${targetCol}2:${targetCol}${MAX_ROWS + 1}`;
+                const showErrAttr =
+                  strict === false ? "" : ' showErrorMessage="1"';
+                return `<dataValidation type="list" allowBlank="1"${showErrAttr} sqref="${sqref}"><formula1>${OPTIONS_NAME_PREFIX}${optIdx}</formula1></dataValidation>`;
+              })
+              .filter(Boolean);
+            if (rules.length === 0) return xml;
+            const block = `<dataValidations count="${rules.length}">${rules.join("")}</dataValidations>`;
+            // ECMA-376 places <dataValidations> after <sheetData>/<conditionalFormatting> and before <pageMargins>/<pageSetup>/<drawing>.
+            return xml.replace(
+              /(<(?:pageMargins|pageSetup|drawing)\b|<\/worksheet>)/,
+              `${block}$1`
+            );
+          },
+        },
+      },
+    },
+  };
+}
+
 export function ExcelImportDialog({
   open,
   onClose,
@@ -77,6 +167,7 @@ export function ExcelImportDialog({
   onImported,
   hint,
   imageNotice,
+  sampleLoading = false,
 }: ExcelImportDialogProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [fileName, setFileName] = useState("");
@@ -110,7 +201,54 @@ export function ExcelImportDialog({
         return v === undefined ? null : { value: v };
       })
     );
-    await writeExcelFile([headerRow, ...body] as never).toFile(`${sampleFileName}-sample.xlsx`);
+
+    const dropdownColumns = columns
+      .map((c, colIndex) => ({
+        colIndex,
+        header: c.header,
+        strict: c.dropdownStrict !== false,
+        values: Array.from(
+          new Set((c.options ?? []).map((opt) => opt.trim()).filter(Boolean))
+        ),
+      }))
+      .filter((entry) => entry.values.length > 0);
+
+    const mainSheetData = [headerRow, ...body];
+    if (dropdownColumns.length === 0) {
+      await writeExcelFile(mainSheetData as never).toFile(`${sampleFileName}-sample.xlsx`);
+      return;
+    }
+
+    const maxOptions = Math.max(...dropdownColumns.map((d) => d.values.length));
+    const optionsHeader = dropdownColumns.map((d) => ({
+      value: d.header,
+      fontWeight: "bold" as const,
+    }));
+    const optionsBody = Array.from({ length: maxOptions }, (_, rowIdx) =>
+      dropdownColumns.map((d) => {
+        const v = d.values[rowIdx];
+        return v === undefined ? null : { value: v };
+      })
+    );
+
+    const feature = buildDropdownFeature(
+      dropdownColumns.map((d) => ({ colIndex: d.colIndex, count: d.values.length, strict: d.strict }))
+    );
+
+    await writeExcelFile(
+      [
+        {
+          sheet: toSafeSheetName(title),
+          data: mainSheetData as never,
+          columns: columns.map((c) => ({ width: Math.max(c.header.length + 6, 22) })),
+        },
+        {
+          sheet: OPTIONS_SHEET_NAME,
+          data: [optionsHeader, ...optionsBody] as never,
+        },
+      ],
+      { features: [feature] }
+    ).toFile(`${sampleFileName}-sample.xlsx`);
   };
 
   const handleFile = async (file: File) => {
@@ -146,6 +284,8 @@ export function ExcelImportDialog({
           values[c.key] = undefined;
         } else if (c.type === "number") {
           values[c.key] = Number(raw);
+        } else if (raw instanceof Date && !Number.isNaN(raw.getTime())) {
+          values[c.key] = raw.toISOString().slice(0, 10);
         } else {
           values[c.key] = String(raw).trim();
         }
@@ -247,9 +387,14 @@ export function ExcelImportDialog({
               ))}
             </ul>
           </div>
-          <Button variant="outline" onClick={downloadSample} className="shrink-0">
+          <Button
+            variant="outline"
+            onClick={downloadSample}
+            disabled={importing || sampleLoading}
+            className="shrink-0"
+          >
             <Download className="mr-2 h-4 w-4" />
-            Download sample
+            {sampleLoading ? "Loading options…" : "Download sample"}
           </Button>
         </div>
 

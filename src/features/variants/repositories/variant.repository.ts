@@ -18,7 +18,6 @@ export const variantInclude = Prisma.validator<Prisma.ProductVariantInclude>()({
       isActive: true,
       deleted_at: true,
       base_price: true,
-      veg_type: true,
       product: {
         select: {
           id: true,
@@ -286,13 +285,6 @@ export const variantRepository = {
       where.out_of_stock = params.outOfStock;
     }
 
-    if (params.vegType) {
-      where.style = {
-        ...(where.style as Prisma.StyleWhereInput),
-        veg_type: params.vegType,
-      };
-    }
-
     return where;
   },
 
@@ -300,33 +292,18 @@ export const variantRepository = {
     params: AdminVariantListParams
   ): Promise<AdminVariantsCountResponse> {
     const baseWhere = await this.buildAdminVariantsBaseWhere(params);
-    const withStyleVegType = (vegType: string): Prisma.ProductVariantWhereInput => ({
-      ...baseWhere,
-      style: {
-        ...(baseWhere.style as Prisma.StyleWhereInput),
-        veg_type: vegType as never,
-      },
-    });
 
     const [
       active,
       inactive,
       inStock,
       outOfStock,
-      veg,
-      nonveg,
-      vegan,
-      na,
       all,
     ] = await Promise.all([
       db.productVariant.count({ where: { ...baseWhere, isActive: true } }),
       db.productVariant.count({ where: { ...baseWhere, isActive: false } }),
       db.productVariant.count({ where: { ...baseWhere, out_of_stock: false } }),
       db.productVariant.count({ where: { ...baseWhere, out_of_stock: true } }),
-      db.productVariant.count({ where: withStyleVegType("veg") }),
-      db.productVariant.count({ where: withStyleVegType("nonveg") }),
-      db.productVariant.count({ where: withStyleVegType("vegan") }),
-      db.productVariant.count({ where: withStyleVegType("na") }),
       db.productVariant.count({ where: baseWhere }),
     ]);
 
@@ -335,10 +312,6 @@ export const variantRepository = {
       inactive,
       inStock,
       outOfStock,
-      veg,
-      nonveg,
-      vegan,
-      na,
       all,
     };
   },
