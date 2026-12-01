@@ -22,6 +22,6 @@ Date : 30-11-2026
 Date : 01-12-2026
 
    - Added Bulk Order functionality for customers
-   - Pagination Defetcs Fixed in admin category table
+   - Pagination Defects Fixed in admin category table
 
 
