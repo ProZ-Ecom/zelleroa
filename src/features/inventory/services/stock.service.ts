@@ -78,9 +78,23 @@ const sellableVup: Prisma.VariantUnitPriceWhereInput = {
   variant: liveChain,
 };
 
+async function soldCountsForSkus(ids: bigint[]): Promise<Map<string, number>> {
+  if (ids.length === 0) return new Map();
+  const rows = await db.orderItem.groupBy({
+    by: ["variantUnitPriceId"],
+    where: {
+      is_active: true,
+      variantUnitPriceId: { in: ids },
+      order: { is_active: true, order_status: { notIn: ["cancelled", "returned"] } },
+    },
+    _sum: { quantity: true },
+  });
+  return new Map(rows.map((r) => [String(r.variantUnitPriceId), r._sum.quantity ?? 0]));
+}
+
 type StockRowLike = ReturnType<typeof labelOf> & {
   available: number;
-  reserved: number;
+  sold: number;
   reorderLevel: number;
   threshold: number;
   status: StockStatus;
@@ -122,7 +136,6 @@ export const stockService = {
       inventories: {
         select: {
           quantity_available: true,
-          quantity_reserved: true,
           reorderLevel: true,
           updatedAt: true,
         },
@@ -150,18 +163,21 @@ export const stockService = {
         valuationService.stockValuation({ groupBy: "category" }),
       ]);
 
+    const soldMap = await soldCountsForSkus(vups.map((v) => v.id));
+
     let totalStock = 0;
-    let reservedStock = 0;
+    let totalSoldStock = 0;
     let low = 0;
     let out = 0;
     const needsReorder: StockRowLike[] = [];
 
     for (const v of vups) {
       const qty = v.inventories?.quantity_available ?? 0;
+      const sold = soldMap.get(String(v.id)) ?? 0;
       const reorderLevel = v.inventories?.reorderLevel ?? 0;
       const status = statusOf(qty, reorderLevel, threshold);
       totalStock += Math.max(0, qty);
-      reservedStock += Math.max(0, v.inventories?.quantity_reserved ?? 0);
+      totalSoldStock += Math.max(0, sold);
       if (status === "out_of_stock") out += 1;
       else if (status === "low_stock") low += 1;
 
@@ -169,7 +185,7 @@ export const stockService = {
         needsReorder.push({
           ...labelOf(v),
           available: qty,
-          reserved: v.inventories?.quantity_reserved ?? 0,
+          sold,
           reorderLevel,
           threshold: reorderLevel > 0 ? reorderLevel : threshold,
           status,
@@ -209,7 +225,7 @@ export const stockService = {
       totalProducts,
       totalVariants: vups.length,
       totalAvailableStock: totalStock,
-      totalReservedStock: reservedStock,
+      totalSoldStock,
       inStockItems: vups.length - low - out,
       lowStockItems: low,
       outOfStockItems: out,
@@ -281,17 +297,20 @@ export const stockService = {
     const select = {
       ...stockLabelSelect,
       inventories: {
-        select: { id: true, quantity_available: true, quantity_reserved: true, reorderLevel: true, updatedAt: true },
+        select: { id: true, quantity_available: true, reorderLevel: true, updatedAt: true },
       },
     } satisfies Prisma.VariantUnitPriceSelect;
 
-    const map = (v: Prisma.VariantUnitPriceGetPayload<{ select: typeof select }>) => {
+    const map = (
+      v: Prisma.VariantUnitPriceGetPayload<{ select: typeof select }>,
+      soldMap: Map<string, number>
+    ) => {
       const available = v.inventories?.quantity_available ?? 0;
       const reorder = v.inventories?.reorderLevel ?? 0;
       return {
         ...labelOf(v),
         available,
-        reserved: v.inventories?.quantity_reserved ?? 0,
+        sold: soldMap.get(String(v.id)) ?? 0,
         reorderLevel: reorder,
         threshold: reorder > 0 ? reorder : threshold,
         status: statusOf(available, reorder, threshold),
@@ -304,7 +323,9 @@ export const stockService = {
     // Status compares two columns (stock vs. reorder level), which Prisma can't
     // express in a where clause, so status filtering is done in memory.
     if (status) {
-      const all = (await db.variantUnitPrice.findMany({ where, select, orderBy })).map(map);
+      const rawAll = await db.variantUnitPrice.findMany({ where, select, orderBy });
+      const soldMap = await soldCountsForSkus(rawAll.map((r) => r.id));
+      const all = rawAll.map((r) => map(r, soldMap));
       const filtered = all.filter((r) => r.status === status);
       return {
         data: filtered.slice((page - 1) * limit, page * limit),
@@ -317,8 +338,9 @@ export const stockService = {
       db.variantUnitPrice.findMany({ where, select, orderBy, skip: (page - 1) * limit, take: limit }),
       db.variantUnitPrice.count({ where }),
     ]);
+    const soldMap = await soldCountsForSkus(rows.map((r) => r.id));
     return {
-      data: rows.map(map),
+      data: rows.map((r) => map(r, soldMap)),
       meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
       threshold,
     };

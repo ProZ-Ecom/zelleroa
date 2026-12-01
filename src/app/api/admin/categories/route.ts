@@ -18,6 +18,7 @@ export const GET = createApiHandler(
         search: query?.search,
         isActive: query?.isActive,
         parentId: query?.parentId,
+        missingImage: query?.missingImage,
       });
 
       return apiSuccess(result.data, "Categories fetched successfully", 200, result.meta);

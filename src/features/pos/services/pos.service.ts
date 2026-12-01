@@ -46,7 +46,7 @@ export async function resolveStaffId(email?: string | null): Promise<bigint> {
 }
 
 export const skuInclude = {
-  inventories: { select: { quantity_available: true, quantity_reserved: true } },
+  inventories: { select: { quantity_available: true } },
   product_units: { select: { name: true, code: true } },
   attribute_value: { select: { value: true, attribute: { select: { name: true } } } },
   variant: {
@@ -91,14 +91,11 @@ export const skuInclude = {
 export type SkuRow = Prisma.VariantUnitPriceGetPayload<{ include: typeof skuInclude }>;
 
 /**
- * What the counter may sell right now: stock on hand minus what online carts
- * and unshipped orders are holding. The counter and the website share one pool,
- * so selling a reserved unit over the counter would oversell the web order.
+ * What the counter may sell right now: available stock on hand.
  */
 export function sellableOf(row: SkuRow): number {
   const available = row.inventories?.quantity_available ?? 0;
-  const reserved = row.inventories?.quantity_reserved ?? 0;
-  return Math.max(0, available - reserved);
+  return Math.max(0, available);
 }
 
 export function describe(row: SkuRow) {
@@ -369,10 +366,8 @@ export const posService = {
 
       const sellable = sellableOf(row);
       if (quantity > sellable) {
-        const reserved = row.inventories?.quantity_reserved ?? 0;
         throw ApiError.badRequest(
-          `Only ${sellable} of "${row.sku}" can be sold at the counter` +
-          (reserved > 0 ? ` (${reserved} held for online orders)` : "")
+          `Only ${sellable} of "${row.sku}" can be sold at the counter`
         );
       }
 

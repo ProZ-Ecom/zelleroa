@@ -9,7 +9,6 @@ import {
   Boxes,
   CircleDollarSign,
   Layers,
-  Lock,
   Package,
   PackageX,
   Palette,
@@ -242,10 +241,11 @@ export default function InventoryDashboardPage() {
                 hint="Units free to sell"
               />
               <StatCard
-                label="Reserved stock"
-                value={units(data.totalReservedStock)}
-                icon={Lock}
-                hint="Held for orders not yet shipped"
+                label="Sold stock"
+                value={units(data.totalSoldStock)}
+                icon={TrendingUp}
+                href="/admin/dashboard/reports/inventory"
+                hint="Units sold in active orders"
               />
               <StatCard
                 label={`Low stock (≤ ${data.lowStockThreshold})`}

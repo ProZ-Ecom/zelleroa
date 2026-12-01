@@ -1,15 +1,31 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { adminBulkOrderKeys } from "@/lib/api/query-keys";
+import {
+  adminBulkOrderKeys,
+  adminOrderKeys,
+  orderKeys,
+} from "@/lib/api/query-keys";
 import { toast } from "@/components/ui/Toast";
-import { updateBulkOrderStatus } from "../api/admin-bulk-order.api";
-import type { BulkOrderEnquiryResponse, BulkOrderEnquiryStatus } from "../types";
+import {
+  acceptBulkOrder,
+  updateBulkOrderStatus,
+} from "../api/admin-bulk-order.api";
+import type {
+  BulkOrderEnquiryResponse,
+  BulkOrderEnquiryStatus,
+} from "../types";
+import type { AcceptBulkOrderInput } from "../validations/bulk-order.schema";
 
 export interface UpdateBulkOrderStatusVariables {
   uuid: string;
   status: BulkOrderEnquiryStatus;
   comment?: string;
+}
+
+export interface AcceptBulkOrderVariables {
+  uuid: string;
+  input: AcceptBulkOrderInput;
 }
 
 export function useUpdateBulkOrderStatus() {
@@ -31,6 +47,7 @@ export function useUpdateBulkOrderStatus() {
       const statusLabels: Record<BulkOrderEnquiryStatus, string> = {
         new: "Marked as New",
         contacted: "Marked as Contacted",
+        accepted: "Accepted",
         closed: "Marked as Closed",
       };
 
@@ -46,4 +63,38 @@ export function useUpdateBulkOrderStatus() {
       );
     },
   });
+}
+
+export function useAcceptBulkOrder() {
+  const queryClient = useQueryClient();
+
+  return useMutation<BulkOrderEnquiryResponse, Error, AcceptBulkOrderVariables>(
+    {
+      mutationFn: ({ uuid, input }) => acceptBulkOrder(uuid, input),
+      onSuccess: (data, variables) => {
+        queryClient.invalidateQueries({ queryKey: adminBulkOrderKeys.all });
+        queryClient.invalidateQueries({
+          queryKey: adminBulkOrderKeys.detail(variables.uuid),
+        });
+        queryClient.invalidateQueries({ queryKey: ["bulk-order"] });
+        queryClient.invalidateQueries({ queryKey: adminOrderKeys.all });
+        queryClient.invalidateQueries({ queryKey: orderKeys.all });
+        queryClient.invalidateQueries({ queryKey: ["inventory"] });
+
+        const orderNo = data.convertedOrder?.orderNumber;
+        toast.success(
+          "Bulk Order Accepted",
+          orderNo
+            ? `Order ${orderNo} created and inventory stock updated.`
+            : "Bulk order accepted and inventory stock updated."
+        );
+      },
+      onError: (error) => {
+        toast.error(
+          "Acceptance Failed",
+          error.message || "Could not accept bulk order enquiry."
+        );
+      },
+    }
+  );
 }

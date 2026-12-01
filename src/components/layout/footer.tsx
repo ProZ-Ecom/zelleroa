@@ -240,6 +240,11 @@ export function Footer() {
                 </FooterLink>
               </li>
               <li>
+                <FooterLink href="/bulk-order" className="hover:text-theme-primary transition-colors">
+                  Bulk Orders
+                </FooterLink>
+              </li>
+              <li>
                 <FooterLink href="/return-refund-policy" className="hover:text-theme-primary transition-colors">
                   Returns &amp; Refunds
                 </FooterLink>

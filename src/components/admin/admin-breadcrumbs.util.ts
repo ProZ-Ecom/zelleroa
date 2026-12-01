@@ -24,6 +24,7 @@ const ROUTE_CONFIGS: RouteConfig[] = [
   // Sales
   { prefix: "/admin/dashboard/orders/pos", section: "Sales", module: "POS Sales", moduleHref: "/admin/dashboard/orders/pos" },
   { prefix: "/admin/dashboard/orders/returns", section: "Sales", module: "Return Requests", moduleHref: "/admin/dashboard/orders/returns" },
+  { prefix: "/admin/dashboard/orders/bulk", section: "Sales", module: "Bulk Orders", moduleHref: "/admin/dashboard/orders/bulk" },
   { prefix: "/admin/dashboard/orders", section: "Sales", module: "Orders", moduleHref: "/admin/dashboard/orders" },
   { prefix: "/admin/dashboard/customers", section: "Sales", module: "Customers", moduleHref: "/admin/dashboard/customers" },
   { prefix: "/admin/dashboard/delivery", section: "Sales", module: "Deliveries", moduleHref: "/admin/dashboard/delivery" },

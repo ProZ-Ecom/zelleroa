@@ -60,7 +60,6 @@ export const variantInclude = Prisma.validator<Prisma.ProductVariantInclude>()({
         select: {
           id: true,
           quantity_available: true,
-          quantity_reserved: true,
         },
       },
     },

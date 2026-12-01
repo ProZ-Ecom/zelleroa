@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { LogIn, Search, Heart, ShoppingCart, Menu, User, LogOut } from "lucide-react";
+import { LogIn, Search, Heart, ShoppingCart, Menu, User, LogOut, Truck } from "lucide-react";
 import { LOGOS, mobileBottomIcons } from "@/constants/storefront";
 import { NavButton } from "@/components/storefront/buttons/NavButton";
 import { IconButton } from "@/components/storefront/buttons/IconButton";
@@ -409,6 +409,19 @@ export function Header({
               )
             )
           )}
+          {!headerMenu.some((item) => item.link === "/bulk-order") && (
+            <Link
+              href="/bulk-order"
+              className={`flex items-center gap-1 rounded-full px-1.5 xl:px-2.5 2xl:px-3.5 py-1 xl:py-1.5 text-[11px] xl:text-xs 2xl:text-sm font-medium transition-colors whitespace-nowrap shrink-0 tracking-tight xl:tracking-normal ${
+                pathname === "/bulk-order"
+                  ? "bg-theme-primary text-theme-primary-fg font-semibold"
+                  : "text-theme-primary hover:bg-theme-surface-muted"
+              }`}
+            >
+              <Truck className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+              <span>Bulk Orders</span>
+            </Link>
+          )}
         </nav>
 
         {/* Right Section (Icons & Hamburger) */}
@@ -722,6 +735,20 @@ export function Header({
                     </Link>
                   ))}
               </>
+            )}
+            {!headerMenu.some((item) => item.link === "/bulk-order") && (
+              <Link
+                href="/bulk-order"
+                onClick={() => setIsOpen(false)}
+                className={`flex items-center gap-2.5 px-6 py-4 text-sm font-medium transition-colors ${
+                  pathname === "/bulk-order"
+                    ? "bg-white/15 text-white font-semibold"
+                    : "text-white hover:bg-white/10"
+                }`}
+              >
+                <Truck className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                <span>Bulk Orders</span>
+              </Link>
             )}
           </nav>
 

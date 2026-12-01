@@ -103,9 +103,9 @@ export const posRepository = {
    * which is the only safe outcome when the customer is standing there.
    *
    * Differences from an online order are deliberate, not oversights:
-   * no cart to claim, no stock reservation to confirm (the goods leave with the
-   * customer now), no commission (counter sales carry none), and the status
-   * goes straight to delivered and paid.
+   * no cart to claim (the goods leave with the customer now), no commission
+   * (counter sales carry none), and the status goes straight to delivered
+   * and paid.
    */
   async createBill(params: CreatePosBillParams) {
     return db.$transaction(async (tx) => {

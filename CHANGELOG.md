@@ -8,7 +8,7 @@ Date : 27-11-2026
     - Added a scrollbar to the Admin Sidebar.
 
 
- ##Version 1.0.1
+##Version 1.0.1
 
 Date : 30-11-2026
 
@@ -16,4 +16,12 @@ Date : 30-11-2026
 
     - Added Bulk Import option for Modals(Styles) and Variants Module
     - Integrated the category api in Home page "Shop by category" section 
+
+##Version 1.0.2
+
+Date : 01-12-2026
+
+   - Added Bulk Order functionality for customers
+   - Pagination Defetcs Fixed in admin category table
+
 

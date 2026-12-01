@@ -8,6 +8,12 @@ import {
   getContactAcknowledgementEmailTemplate,
   getContactReplyEmailTemplate,
 } from "./templates/contact-email.template";
+import {
+  getBulkOrderAcceptedEmailTemplate,
+  getBulkOrderAcknowledgementEmailTemplate,
+  type BulkOrderAcceptedTemplateInput,
+  type BulkOrderAcknowledgementTemplateInput,
+} from "./templates/bulk-order-email.template";
 
 export const emailService = {
   getFromAddress(): string {
@@ -146,6 +152,74 @@ export const emailService = {
       return true;
     } catch (error) {
       console.error("[EMAIL SERVICE] Error sending email:", error);
+      return false;
+    }
+  },
+
+  async sendBulkOrderAcknowledgementEmail(
+    to: string,
+    name: string,
+    details?: Omit<BulkOrderAcknowledgementTemplateInput, "name">
+  ): Promise<boolean> {
+    const { subject, html, text } = getBulkOrderAcknowledgementEmailTemplate({
+      name,
+      companyName: details?.companyName,
+      productInterest: details?.productInterest,
+      quantity: details?.quantity,
+    });
+
+    const from = this.getFromAddress();
+    const transporter = this.getTransporter();
+
+    if (!transporter) {
+      console.warn(
+        "[EMAIL SERVICE] SMTP is not configured; bulk order acknowledgement email was not sent."
+      );
+      return false;
+    }
+
+    try {
+      await transporter.sendMail({
+        from,
+        to,
+        subject,
+        text,
+        html,
+      });
+      return true;
+    } catch (error) {
+      console.error("[EMAIL SERVICE] Error sending bulk order acknowledgement email:", error);
+      return false;
+    }
+  },
+
+  async sendBulkOrderAcceptedEmail(
+    to: string,
+    input: BulkOrderAcceptedTemplateInput
+  ): Promise<boolean> {
+    const { subject, html, text } = getBulkOrderAcceptedEmailTemplate(input);
+
+    const from = this.getFromAddress();
+    const transporter = this.getTransporter();
+
+    if (!transporter) {
+      console.warn(
+        "[EMAIL SERVICE] SMTP is not configured; bulk order acceptance email was not sent."
+      );
+      return false;
+    }
+
+    try {
+      await transporter.sendMail({
+        from,
+        to,
+        subject,
+        text,
+        html,
+      });
+      return true;
+    } catch (error) {
+      console.error("[EMAIL SERVICE] Error sending bulk order acceptance email:", error);
       return false;
     }
   },

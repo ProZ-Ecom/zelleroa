@@ -1837,7 +1837,7 @@ export const catalogRepository = {
             product_units: {
               select: { id: true, uuid: true, name: true, code: true, type: true },
             },
-            inventories: { select: { quantity_available: true, quantity_reserved: true } },
+            inventories: { select: { quantity_available: true } },
           },
         },
       },
@@ -1881,11 +1881,11 @@ export const catalogRepository = {
       const sellingPrice = computeSellingPrice(basePrice);
 
       // Stock is tracked per unit price row (inventories key off them), so a
-      // variant is available when any of its pack sizes has unreserved stock.
+      // variant is available when any of its pack sizes has stock.
       const stockQuantity = variant.variant_unit_prices.reduce((sum, up) => {
         const inventory = up.inventories;
         if (!inventory) return sum;
-        return sum + Math.max(inventory.quantity_available - inventory.quantity_reserved, 0);
+        return sum + Math.max(inventory.quantity_available, 0);
       }, 0);
 
       const categoryRow = product.categoryId

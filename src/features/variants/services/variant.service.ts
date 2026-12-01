@@ -113,7 +113,7 @@ type VariantUnitPriceWithRelations = {
     product_attributes: { uuid: string | null; name: string };
     attribute_values: { uuid: string | null; value: string };
   }> | null;
-  inventories?: { quantity_available: number; quantity_reserved: number } | null;
+  inventories?: { quantity_available: number } | null;
 };
 
 export function formatUnitPriceResponse(
@@ -984,7 +984,6 @@ export const variantService = {
             data: {
               variantUnitPriceId: unitPrice.id,
               quantity_available: 0,
-              quantity_reserved: 0,
               is_active: true,
               created_by: adminId,
               updated_by: adminId,
@@ -1384,7 +1383,6 @@ export const variantService = {
           data: {
             variantUnitPriceId: unitPrice.id,
             quantity_available: 0,
-            quantity_reserved: 0,
             is_active: true,
             created_by: adminId,
             updated_by: adminId,

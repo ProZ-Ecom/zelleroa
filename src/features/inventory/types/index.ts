@@ -11,7 +11,6 @@ export interface InventoryListItem {
   productId: number;
   variantId: number | null;
   quantity: number;
-  reservedQuantity: number;
   reorderLevel: number;
   availableQuantity: number;
   productName: string;
