@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Trash2, Loader2, Sparkles } from "lucide-react";
+import { Trash2, Loader2, Heart } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { ProductImage } from "@/components/common/ProductImage";
@@ -14,16 +14,20 @@ interface CartItemProps {
   item: any;
   onUpdateQuantity: (itemId: any, quantity: number) => void;
   onRemove: (itemId: any) => void;
+  onMoveToWishlist?: (itemId: string) => void;
   isUpdating?: boolean;
   isRemoving?: boolean;
+  isMovingToWishlist?: boolean;
 }
 
 function CartItem({
   item,
   onUpdateQuantity,
   onRemove,
+  onMoveToWishlist,
   isUpdating = false,
   isRemoving = false,
+  isMovingToWishlist = false,
 }: CartItemProps) {
   const quantity = Math.max(1, Number(item.quantity || 1));
 
@@ -144,12 +148,34 @@ function CartItem({
       99
   );
 
-  const itemId = item.variantId || item.variantUuid || item.id;
+  const itemId = item.variantUnitPriceId || item.id || item.variantId;
+  const isBusy = isUpdating || isRemoving || isMovingToWishlist;
+
+  const renderMoveToWishlistButton = () => {
+    if (!onMoveToWishlist) return null;
+    return (
+      <button
+        type="button"
+        onClick={() => onMoveToWishlist(itemId)}
+        disabled={isBusy}
+        className="inline-flex items-center gap-1.5 text-xs font-medium text-theme-text-subtle hover:text-theme-primary transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+      >
+        {isMovingToWishlist ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin text-theme-primary" />
+        ) : (
+          <Heart className="h-3.5 w-3.5" />
+        )}
+        <span>{isMovingToWishlist ? "Moving..." : "Move to Wishlist"}</span>
+      </button>
+    );
+  };
 
   return (
     <div
       className={`group relative rounded-2xl border border-theme-border bg-theme-surface p-4 sm:p-5 shadow-xs transition-all duration-200 hover:shadow-md hover:border-theme-border-accent ${
-        isRemoving ? "opacity-50 pointer-events-none scale-98" : ""
+        isRemoving || isMovingToWishlist
+          ? "opacity-50 pointer-events-none scale-98"
+          : ""
       }`}
     >
       <div className="flex items-start sm:items-center gap-3.5 sm:gap-5 w-full">
@@ -281,7 +307,7 @@ function CartItem({
               onChange={(newQty) => onUpdateQuantity(itemId, newQty)}
               min={1}
               max={stockQuantity}
-              disabled={isUpdating || isRemoving}
+              disabled={isBusy}
               size="sm"
             />
 
@@ -291,7 +317,7 @@ function CartItem({
               size="icon"
               className="h-8 w-8 rounded-lg text-theme-text-muted hover:text-theme-status-can-fg hover:bg-theme-status-can-bg transition-colors cursor-pointer"
               onClick={() => onRemove(itemId)}
-              disabled={isUpdating || isRemoving}
+              disabled={isBusy}
               title="Remove item"
             >
               {isRemoving ? (
@@ -301,53 +327,65 @@ function CartItem({
               )}
             </Button>
           </div>
+
+          {onMoveToWishlist && (
+            <div className="flex justify-end">{renderMoveToWishlistButton()}</div>
+          )}
         </div>
       </div>
 
       {/* Mobile Controls Row (visible only on mobile screen) */}
-      <div className="flex sm:hidden items-center justify-between pt-3 mt-3 border-t border-theme-border-subtle w-full">
-        <div className="flex items-center gap-2">
-          <QuantitySelector
-            value={quantity}
-            onChange={(newQty) => onUpdateQuantity(itemId, newQty)}
-            min={1}
-            max={stockQuantity}
-            disabled={isUpdating || isRemoving}
-            size="sm"
-          />
+      <div className="sm:hidden pt-3 mt-3 border-t border-theme-border-subtle w-full space-y-2.5">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <QuantitySelector
+              value={quantity}
+              onChange={(newQty) => onUpdateQuantity(itemId, newQty)}
+              min={1}
+              max={stockQuantity}
+              disabled={isBusy}
+              size="sm"
+            />
 
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 rounded-lg text-theme-text-muted hover:text-theme-status-can-fg hover:bg-theme-status-can-bg transition-colors cursor-pointer"
-            onClick={() => onRemove(itemId)}
-            disabled={isUpdating || isRemoving}
-            title="Remove item"
-          >
-            {isRemoving ? (
-              <Loader2 className="h-4 w-4 animate-spin text-theme-status-can-fg" />
-            ) : (
-              <Trash2 className="h-4 w-4" />
-            )}
-          </Button>
-        </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 rounded-lg text-theme-text-muted hover:text-theme-status-can-fg hover:bg-theme-status-can-bg transition-colors cursor-pointer"
+              onClick={() => onRemove(itemId)}
+              disabled={isBusy}
+              title="Remove item"
+            >
+              {isRemoving ? (
+                <Loader2 className="h-4 w-4 animate-spin text-theme-status-can-fg" />
+              ) : (
+                <Trash2 className="h-4 w-4" />
+              )}
+            </Button>
+          </div>
 
-        <div className="text-right">
-          <div className="flex items-baseline justify-end gap-1.5">
-            {originalItemTotal > itemTotal && (
-              <span className="text-xs text-theme-text-muted line-through">
-                {formatPrice(originalItemTotal)}
+          <div className="text-right">
+            <div className="flex items-baseline justify-end gap-1.5">
+              {originalItemTotal > itemTotal && (
+                <span className="text-xs text-theme-text-muted line-through">
+                  {formatPrice(originalItemTotal)}
+                </span>
+              )}
+              <span className="text-base font-bold text-theme-text-primary">
+                {formatPrice(itemTotal)}
               </span>
-            )}
-            <span className="text-base font-bold text-theme-text-primary">
-              {formatPrice(itemTotal)}
-            </span>
-          </div>
-          <div className="text-[11px] text-theme-text-muted">
-            {quantity} × {formatPrice(effectivePrice)}
+            </div>
+            <div className="text-[11px] text-theme-text-muted">
+              {quantity} × {formatPrice(effectivePrice)}
+            </div>
           </div>
         </div>
+
+        {onMoveToWishlist && (
+          <div className="flex items-center justify-start pt-2 border-t border-theme-border-subtle/60">
+            {renderMoveToWishlistButton()}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -81,6 +81,10 @@ function buildCategoryWhere(params: GetCategoriesParams): Prisma.ProductCategory
       }
     }
 
+    if (params.missingImage) {
+      where.AND = [{ OR: [{ icon: null }, { icon: "" }] }];
+    }
+
     return where;
   }
 
@@ -176,17 +180,29 @@ function buildCategoryWhere(params: GetCategoriesParams): Prisma.ProductCategory
       params: GetAdminCategoriesParams = {}
     ): Promise<AdminCategoriesCountResponse> {
       const baseWhere = buildAdminCategoryWhere(params);
+      const existingAnd = Array.isArray(baseWhere.AND)
+        ? baseWhere.AND
+        : baseWhere.AND
+          ? [baseWhere.AND]
+          : [];
 
-      const [active, inactive, all] = await Promise.all([
+      const [active, inactive, all, withoutImage] = await Promise.all([
         db.productCategory.count({ where: { ...baseWhere, isActive: true } }),
         db.productCategory.count({ where: { ...baseWhere, isActive: false } }),
         db.productCategory.count({ where: baseWhere }),
+        db.productCategory.count({
+          where: {
+            ...baseWhere,
+            AND: [...existingAnd, { OR: [{ icon: null }, { icon: "" }] }],
+          },
+        }),
       ]);
 
       return {
         active,
         inactive,
         all,
+        withoutImage,
       };
     },
 

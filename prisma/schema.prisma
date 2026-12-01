@@ -671,6 +671,7 @@ model VariantUnitPrice {
   purchase_receipt_items                      purchase_receipt_items[]
   purchase_return_items                       purchase_return_items[]
   pos_exchange_return_items                   pos_exchange_return_items[]
+  bulk_order_enquiries                        bulk_order_enquiries[]
 
   /// The sellable identity of a stock row. `unit_value` is in the key because the
   /// pack-size flow sells 250g/500g/1kg under one variant and one unit, distinguished
@@ -1099,6 +1100,7 @@ model Order {
   pos_session                    pos_sessions?            @relation(fields: [pos_session_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_orders_pos_session")
   pos_exchanges_as_original      pos_exchanges[]          @relation("pos_exchanges_original_order")
   pos_exchanges_as_new           pos_exchanges[]          @relation("pos_exchanges_new_order")
+  bulk_order_enquiries           bulk_order_enquiries[]
 
   @@index([store_id], map: "fk_orders_store")
   @@index([pos_session_id], map: "fk_orders_pos_session")
@@ -1919,18 +1921,27 @@ model bulk_order_enquiries {
   phone                                        String                      @db.VarChar(20)
   company_name                                 String?                     @db.VarChar(150)
   product_interest                             String?                     @db.VarChar(255)
+  variant_unit_price_id                        BigInt?                     @db.UnsignedBigInt
   quantity                                     Int
+  approved_quantity                            Int?
+  quoted_unit_price                            Decimal?                    @db.Decimal(10, 2)
   message                                      String?                     @db.Text
   admin_comment                                String?                     @db.Text
   status                                       bulk_order_enquiries_status @default(new)
+  order_id                                     BigInt?                     @db.UnsignedBigInt
+  accepted_at                                  DateTime?                   @db.Timestamp(0)
   created_at                                   DateTime                    @default(now()) @db.Timestamp(0)
   updated_at                                   DateTime                    @default(now()) @updatedAt @db.Timestamp(0)
   is_active                                    Boolean                     @default(true)
   created_by                                   BigInt?                     @db.UnsignedBigInt
   updated_by                                   BigInt?                     @db.UnsignedBigInt
+  variant_unit_price                           VariantUnitPrice?           @relation(fields: [variant_unit_price_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_bulk_order_enquiries_vup")
+  order                                        Order?                      @relation(fields: [order_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_bulk_order_enquiries_order")
   users_bulk_order_enquiries_created_byTousers User?                       @relation("bulk_order_enquiries_created_byTousers", fields: [created_by], references: [id], onUpdate: NoAction, map: "fk_bulk_order_enquiries_created_by")
   users_bulk_order_enquiries_updated_byTousers User?                       @relation("bulk_order_enquiries_updated_byTousers", fields: [updated_by], references: [id], onUpdate: NoAction, map: "fk_bulk_order_enquiries_updated_by")
 
+  @@index([variant_unit_price_id], map: "fk_bulk_order_enquiries_vup")
+  @@index([order_id], map: "fk_bulk_order_enquiries_order")
   @@index([created_by], map: "fk_bulk_order_enquiries_created_by")
   @@index([updated_by], map: "fk_bulk_order_enquiries_updated_by")
 }
@@ -2274,9 +2285,8 @@ model coupon_products {
   @@index([product_id], map: "fk_couponprod_product")
 }
 
-/// Holds stock against a cart or order while checkout is in progress, so two shoppers
-/// can't both check out the last unit. Released back to Inventory.quantity_reserved on
-/// expiry, cart abandonment, or order cancellation; consumed on order confirmation.
+/// Legacy stock reservation rows (cart stock holds removed; orders deduct
+/// Inventory.quantity_available directly via the stock ledger on placement).
 model inventory_reservations {
   id                    BigInt                        @id @default(autoincrement()) @db.UnsignedBigInt
   variant_unit_price_id BigInt                        @db.UnsignedBigInt
@@ -3407,6 +3417,7 @@ enum contact_messages_status {
 enum bulk_order_enquiries_status {
   new
   contacted
+  accepted
   closed
 }
 
@@ -3544,6 +3555,8 @@ enum order_source {
   AGENT_OWN
   /// Sold over the counter: no address, no shipping, paid and handed over at once.
   POS
+  /// Converted by admin/staff from a storefront bulk order enquiry.
+  BULK_ORDER
 }
 
 enum pos_session_status {
