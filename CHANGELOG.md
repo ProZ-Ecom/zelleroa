@@ -29,7 +29,7 @@ Date : 01-12-2026
 
 Date : 02-12-2026
 
-   - Add Image Upload warning message for variant module 
-   - Fixed the Filter defects in Modals Module
+   - Added Image Upload warning message for variant module 
+   - Fixed the Filter defects in Modals Modulegit 
 
 
