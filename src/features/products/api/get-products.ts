@@ -41,6 +41,9 @@ export async function getAdminProducts(
   if (p?.status !== undefined && p?.status !== null) {
     body.status = Boolean(p.status);
   }
+  if (p?.missingImage !== undefined && p?.missingImage !== null) {
+    body.missingImage = Boolean(p.missingImage);
+  }
   if (p?.sortBy) body.sortBy = String(p.sortBy);
   if (p?.sortOrder) body.sortOrder = String(p.sortOrder);
 

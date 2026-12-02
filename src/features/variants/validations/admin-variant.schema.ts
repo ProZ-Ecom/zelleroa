@@ -228,6 +228,7 @@ export const adminVariantListSchema = z
       .default([]),
     isActive: z.boolean().optional(),
     outOfStock: z.boolean().optional(),
+    missingImage: z.boolean().optional(),
     minPrice: z
       .number()
       .min(0, "minPrice must be greater than or equal to 0")

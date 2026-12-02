@@ -97,6 +97,10 @@ export default function AdminStylesPage() {
 
   const { data: categoriesData } = useCategories({ pageSize: 100 });
   const { data: productsData } = useAdminProducts({ pageSize: 100 }); // API max is 100
+  const { data: filterProductsData } = useAdminProducts({
+    pageSize: 100,
+    ...(categoryFilter ? { categoryId: categoryFilter } : {}),
+  });
   const { data: brandsData } = useBrands({ limit: 100 });
 
   // Fetch all pages of active Products & Brands while the Import modal is open so Excel dropdowns include every record
@@ -138,7 +142,6 @@ export default function AdminStylesPage() {
 
   const styles = data?.data ?? [];
   const categories = categoriesData?.data ?? [];
-  const products = productsData?.data ?? [];
   const importProducts = useMemo(
     () => (allProductsForImport ?? productsData?.data ?? []).filter((p) => p.isActive !== false),
     [allProductsForImport, productsData?.data]
@@ -170,13 +173,26 @@ export default function AdminStylesPage() {
   );
 
   const productOptions = useMemo(
-    () => products.map((p: any) => ({ value: p.id, label: p.name })),
-    [products]
+    () => (productsData?.data ?? []).map((p) => ({ value: p.id, label: p.name })),
+    [productsData?.data]
   );
 
+  const filterProducts = useMemo(() => {
+    const allProducts = productsData?.data ?? [];
+    if (!categoryFilter) return allProducts;
+    const fromCategoryQuery = (filterProductsData?.data ?? []).filter(
+      (p) => p.categoryId === categoryFilter
+    );
+    if (fromCategoryQuery.length > 0) return fromCategoryQuery;
+    return allProducts.filter((p) => p.categoryId === categoryFilter);
+  }, [categoryFilter, filterProductsData?.data, productsData?.data]);
+
   const productFilterOptions = useMemo(
-    () => [{ value: "", label: "All Products" }, ...productOptions],
-    [productOptions]
+    () => [
+      { value: "", label: "All Products" },
+      ...filterProducts.map((p) => ({ value: p.id, label: p.name })),
+    ],
+    [filterProducts]
   );
 
   const hasActiveFilters = Boolean(search.trim()) || Boolean(categoryFilter) || Boolean(productFilter);
@@ -402,6 +418,7 @@ export default function AdminStylesPage() {
                   value={categoryFilter}
                   onChange={(e) => {
                     setCategoryFilter(e.target.value);
+                    setProductFilter("");
                     setPage(1);
                   }}
                   options={categoryOptions}

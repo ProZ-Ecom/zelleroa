@@ -25,3 +25,11 @@ Date : 01-12-2026
    - Pagination Defects Fixed in admin category table
 
 
+##Version 1.0.3
+
+Date : 02-12-2026
+
+   - Added Image Upload warning message for variant module 
+   - Fixed the Filter defects in Modals Modulegit 
+
+
