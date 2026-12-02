@@ -284,6 +284,10 @@ export const variantRepository = {
       where.out_of_stock = params.outOfStock;
     }
 
+    if (params.missingImage) {
+      where.product_variant_images = { none: { is_active: true } };
+    }
+
     return where;
   },
 
@@ -298,12 +302,16 @@ export const variantRepository = {
       inStock,
       outOfStock,
       all,
+      withoutImage,
     ] = await Promise.all([
       db.productVariant.count({ where: { ...baseWhere, isActive: true } }),
       db.productVariant.count({ where: { ...baseWhere, isActive: false } }),
       db.productVariant.count({ where: { ...baseWhere, out_of_stock: false } }),
       db.productVariant.count({ where: { ...baseWhere, out_of_stock: true } }),
       db.productVariant.count({ where: baseWhere }),
+      db.productVariant.count({
+        where: { ...baseWhere, product_variant_images: { none: { is_active: true } } },
+      }),
     ]);
 
     return {
@@ -312,6 +320,7 @@ export const variantRepository = {
       inStock,
       outOfStock,
       all,
+      withoutImage,
     };
   },
 

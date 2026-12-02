@@ -125,6 +125,7 @@ export interface AdminProductListParams {
   hsnCodeId?: string;
   status?: boolean;
   isFeatured?: boolean;
+  missingImage?: boolean;
   sortBy?: "name" | "slug" | "createdAt" | "updatedAt" | "status" | "isActive";
   sortOrder?: "asc" | "desc";
 }

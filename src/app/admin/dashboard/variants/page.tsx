@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import {
   useVariants,
+  useVariantsCount,
   useVariantUnitPrices,
   useCreateVariant,
   useUpdateVariant,
@@ -20,6 +21,8 @@ import { useUnits } from "@/features/units/hooks";
 import { getUnits } from "@/features/units/api/get-units";
 import { getAdminAttributes } from "@/features/attributes/api/get-attributes";
 import { ExcelImportDialog } from "@/components/common/ExcelImportDialog";
+import { NoImagePlaceholder } from "@/components/common/NoImagePlaceholder";
+import { MissingImageBanner } from "@/components/common/MissingImageBanner";
 import { importVariantRowSchema } from "@/features/variants/validations/admin-variant.schema";
 import { formatMeasurementLabel } from "@/features/variants/utils/measurement.util";
 import { DataTable } from "@/components/admin/data-table/DataTable";
@@ -43,8 +46,6 @@ import {
   Trash2,
   Package,
   Check,
-  CheckCircle2,
-  XCircle,
   ImageIcon,
   Eye,
   LayoutList,
@@ -54,7 +55,6 @@ import {
   ChevronRight,
   Filter,
   Loader2,
-  ArrowLeftRight,
   AlertCircle,
   Upload,
 } from "lucide-react";
@@ -156,10 +156,20 @@ export default function AdminVariantsPage() {
   // Customer Preview Modal State
   const [previewVariant, setPreviewVariant] =
     useState<AdminVariantResponse | null>(null);
+  const [onlyMissingImage, setOnlyMissingImage] = useState(false);
 
   useEffect(() => {
     setPage(1);
   }, [search, selectedProductFilter]);
+
+  const { data: counts, refetch: refetchCounts } = useVariantsCount({
+    search: search || undefined,
+    productIds: selectedProductFilter ? [selectedProductFilter] : undefined,
+  });
+
+  const missingImageCount = counts?.withoutImage ?? 0;
+  const activeMissingImageFilter =
+    onlyMissingImage && (counts === undefined || missingImageCount > 0);
 
   // Main Variants Query
   const { data, isLoading, error, refetch } = useVariants({
@@ -167,6 +177,7 @@ export default function AdminVariantsPage() {
     pageSize,
     search: search || undefined,
     productIds: selectedProductFilter ? [selectedProductFilter] : undefined,
+    ...(activeMissingImageFilter ? { missingImage: true } : {}),
   });
 
   // Reference queries
@@ -331,10 +342,26 @@ export default function AdminVariantsPage() {
   const handleClearFilters = () => {
     setSearch("");
     setSelectedProductFilter("");
+    setOnlyMissingImage(false);
     setPage(1);
   };
 
-  const hasActiveFilters = search.trim() !== "" || selectedProductFilter !== "";
+  const hasActiveFilters =
+    search.trim() !== "" ||
+    selectedProductFilter !== "" ||
+    activeMissingImageFilter;
+
+  const syncAfterMutation = async (stepBackOnEmpty = false) => {
+    if (stepBackOnEmpty && variants.length === 1 && page > 1) {
+      setPage(page - 1);
+    }
+    refetch();
+    const countsRes = await refetchCounts();
+    if (onlyMissingImage && (countsRes.data?.withoutImage ?? 0) === 0) {
+      setOnlyMissingImage(false);
+      setPage(1);
+    }
+  };
 
   const handleToggleStatus = async (
     variant: AdminVariantResponse,
@@ -363,41 +390,23 @@ export default function AdminVariantsPage() {
     }
   };
 
-  const handleToggleStock = async (
-    variant: AdminVariantResponse,
-    nextOutOfStock: boolean
-  ) => {
-    try {
-      await updateMutation.mutateAsync({
-        productUuid: variant.productId,
-        variantUuid: variant.id,
-        data: { outOfStock: nextOutOfStock },
-      });
-      refetch();
-    } catch (err) {
-      console.error("Failed to toggle Item stock", err);
-    }
-  };
-
   const columns: ColumnDef<AdminVariantResponse>[] = [
     {
       accessorKey: "primaryImage",
       header: "Image",
       cell: ({ row }) => {
         const imageUrl = row.original.primaryImage;
-        return (
-          <div className="relative h-12 w-12 flex-shrink-0 overflow-hidden rounded-xl border border-[var(--color-neutral-200)] bg-[var(--color-neutral-100)] flex items-center justify-center">
-            {imageUrl ? (
-              <Image
-                src={imageUrl}
-                alt={row.original.variantName || "Variant"}
-                fill
-                className="object-cover"
-              />
-            ) : (
-              <Package className="h-5 w-5 text-[var(--color-neutral-400)]" />
-            )}
+        return imageUrl ? (
+          <div className="relative h-12 w-12 flex-shrink-0 overflow-hidden rounded-xl border border-[var(--color-neutral-200)] bg-[var(--color-neutral-100)]">
+            <Image
+              src={imageUrl}
+              alt={row.original.variantName || "Variant"}
+              fill
+              className="object-cover"
+            />
           </div>
+        ) : (
+          <NoImagePlaceholder size={48} />
         );
       },
     },
@@ -496,35 +505,21 @@ export default function AdminVariantsPage() {
       header: "Stock",
       cell: ({ row }) => {
         const isOutOfStock = Boolean(row.original.outOfStock);
-        const isRowPending =
-          updateMutation.isPending &&
-          updateMutation.variables?.variantUuid === row.original.id;
 
         return (
-          <button
-            type="button"
-            onClick={() => handleToggleStock(row.original, !isOutOfStock)}
-            disabled={isRowPending}
-            title={isOutOfStock ? "Click to mark In Stock" : "Click to mark Out of Stock"}
-            className={`group inline-flex items-center justify-between min-w-[132px] h-8 px-3 rounded-md text-xs font-bold border bg-white cursor-pointer shadow-xs transition-all hover:shadow-sm active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed disabled:active:scale-100 ${!isOutOfStock
-                ? "text-emerald-700 border-emerald-300 hover:bg-emerald-50"
-                : "text-rose-700 border-rose-300 hover:bg-rose-50"
-              }`}
+          <span
+            className={`inline-flex items-center gap-1 text-xs font-medium whitespace-nowrap ${
+              !isOutOfStock ? "text-emerald-700" : "text-red-600"
+            }`}
           >
-            <span className="flex items-center gap-1.5 whitespace-nowrap">
-              {isRowPending ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-              ) : !isOutOfStock ? (
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-              ) : (
-                <XCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-              )}
-              <span className="whitespace-nowrap select-none">{!isOutOfStock ? "In Stock" : "Out of Stock"}</span>
-            </span>
-            {!isRowPending && (
-              <ArrowLeftRight className="w-3 h-3 opacity-40 group-hover:opacity-80 transition-opacity shrink-0 ml-1.5" />
-            )}
-          </button>
+            <span
+              className={`h-1.5 w-1.5 rounded-full shrink-0 ${
+                !isOutOfStock ? "bg-emerald-500" : "bg-red-500"
+              }`}
+              aria-hidden="true"
+            />
+            <span>{!isOutOfStock ? "In Stock" : "Out of Stock"}</span>
+          </span>
         );
       },
     },
@@ -608,7 +603,7 @@ export default function AdminVariantsPage() {
     setIsCreateOpen(false);
     setCreateStep(1);
     setCreatedVariant(null);
-    refetch();
+    void syncAfterMutation();
   };
 
   // Check permission / auth errors FIRST — before isLoading — so that even when
@@ -809,6 +804,20 @@ export default function AdminVariantsPage() {
             </div>
           </div>
 
+          <MissingImageBanner
+            count={missingImageCount}
+            noun="variants"
+            showingOnly={activeMissingImageFilter}
+            onShowOnly={() => {
+              setOnlyMissingImage(true);
+              setPage(1);
+            }}
+            onClearFilter={() => {
+              setOnlyMissingImage(false);
+              setPage(1);
+            }}
+          />
+
           {/* VIEW RENDERER: Table View vs Customer Card View */}
           <div className="mt-6 flex-1 min-h-0 flex flex-col">
             {viewMode === "table" ? (
@@ -836,7 +845,7 @@ export default function AdminVariantsPage() {
                       No Items found
                     </h3>
                     <p className="text-xs text-neutral-400 mt-1 max-w-sm">
-                      {search || selectedProductFilter
+                      {hasActiveFilters
                         ? "Try clearing filters or search query to find Items."
                         : "Start by adding your first product Item."}
                     </p>
@@ -880,7 +889,6 @@ export default function AdminVariantsPage() {
                           }
                           onPreview={(v) => setPreviewVariant(v)}
                           onToggleStatus={handleToggleStatus}
-                          onToggleStock={handleToggleStock}
                         />
                       ))}
                     </div>
@@ -1182,7 +1190,7 @@ export default function AdminVariantsPage() {
         schema={importVariantRowSchema}
         createRow={(payload) => importMutation.mutateAsync(payload as never)}
         onImported={() => {
-          refetch();
+          void syncAfterMutation();
         }}
       />
 
@@ -1445,7 +1453,7 @@ export default function AdminVariantsPage() {
         onClose={() => {
           setIsEditOpen(false);
           setSelectedVariant(null);
-          refetch();
+          void syncAfterMutation();
         }}
         title={`Update Item: ${selectedVariant?.variantName || ""}`}
         description="Update Item details or manage product images"
@@ -1531,7 +1539,7 @@ export default function AdminVariantsPage() {
 
                   setIsEditOpen(false);
                   setSelectedVariant(null);
-                  refetch();
+                  void syncAfterMutation();
                 }}
               />
             ) : editTab === "pricing" ? (
@@ -1545,7 +1553,7 @@ export default function AdminVariantsPage() {
                 variantUuid={selectedVariant.id}
                 variantName={selectedVariant.variantName}
                 onFinish={() => {
-                  refetch();
+                  void syncAfterMutation();
                 }}
               />
             )}
@@ -1570,7 +1578,7 @@ export default function AdminVariantsPage() {
               await deleteMutation.mutateAsync(deleteTarget);
               toast.success("Item deleted", "The item was removed successfully.");
               setDeleteTarget(null);
-              refetch();
+              await syncAfterMutation(true);
             } catch (err: any) {
               toast.error("Failed to delete item", err?.message || "Please try again.");
             }

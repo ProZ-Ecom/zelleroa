@@ -1,5 +1,6 @@
 export {
   useVariants,
+  useVariantsCount,
   useProductVariants,
   useVariant,
   useVariantImages,

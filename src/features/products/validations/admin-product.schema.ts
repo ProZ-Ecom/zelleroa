@@ -72,6 +72,7 @@ export const adminProductListSchema = z
     brandId: optionalUuidFilter,
     hsnCodeId: optionalUuidFilter,
     status: z.boolean().optional(),
+    missingImage: z.boolean().optional(),
     sortBy: z
       .enum([
         "name",

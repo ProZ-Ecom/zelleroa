@@ -161,6 +161,7 @@ export interface AdminVariantListParams {
   unitIds?: string[];
   isActive?: boolean;
   outOfStock?: boolean;
+  missingImage?: boolean;
   minPrice?: number;
   maxPrice?: number;
   sortBy?:
@@ -217,6 +218,8 @@ export interface AdminVariantsCountResponse {
   inStock: number;
   outOfStock: number;
   all: number;
+  /** Variants with no active image yet; imported variants arrive here. */
+  withoutImage: number;
 }
 
 export interface GenerateVariantsResponse {

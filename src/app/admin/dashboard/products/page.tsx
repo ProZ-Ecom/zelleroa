@@ -60,25 +60,31 @@ export default function AdminProductsPage() {
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] =
     useState<AdminProductResponse | null>(null);
+  const [onlyMissingImage, setOnlyMissingImage] = useState(false);
   // Once a new product is created, the modal switches to letting the admin
   // pick its Attributes (Color, Size...) right away - product_attribute_configs
   // needs an existing product row, so this can't happen before creation.
   const [createdProductId, setCreatedProductId] = useState<string | null>(null);
   const [createdProductName, setCreatedProductName] = useState<string>("");
 
-  // Main Products Query (filtered by search and selected category)
-  const { data, isLoading, error, refetch } = useAdminProducts({
-    page,
-    pageSize,
-    search: search || undefined,
-    categoryId: selectedCategoryFilter || undefined,
-  });
-
   // Counted across the whole filtered set, not just the page on screen, so the
   // reminder still shows when the products without an image sit on a later page.
   const { data: counts, refetch: refetchCounts } = useAdminProductsCount({
     search: search || undefined,
     categoryId: selectedCategoryFilter || undefined,
+  });
+
+  const missingImageCount = counts?.withoutImage ?? 0;
+  const activeMissingImageFilter =
+    onlyMissingImage && (counts === undefined || missingImageCount > 0);
+
+  // Main Products Query (filtered by search, category, and missingImage)
+  const { data, isLoading, error, refetch } = useAdminProducts({
+    page,
+    pageSize,
+    search: search || undefined,
+    categoryId: selectedCategoryFilter || undefined,
+    ...(activeMissingImageFilter ? { missingImage: true } : {}),
   });
 
   // Reference queries for categories filter & modal form dropdowns
@@ -117,10 +123,26 @@ export default function AdminProductsPage() {
   const handleClearFilters = () => {
     setSearch("");
     setSelectedCategoryFilter("");
+    setOnlyMissingImage(false);
     setPage(1);
   };
 
-  const hasActiveFilters = search.trim() !== "" || selectedCategoryFilter !== "";
+  const hasActiveFilters =
+    search.trim() !== "" ||
+    selectedCategoryFilter !== "" ||
+    activeMissingImageFilter;
+
+  const syncAfterMutation = async (stepBackOnEmpty = false) => {
+    if (stepBackOnEmpty && products.length === 1 && page > 1) {
+      setPage(page - 1);
+    }
+    refetch();
+    const countsRes = await refetchCounts();
+    if (onlyMissingImage && (countsRes.data?.withoutImage ?? 0) === 0) {
+      setOnlyMissingImage(false);
+      setPage(1);
+    }
+  };
 
   const products = data?.data ?? [];
   const categories = categoriesData?.data ?? [];
@@ -379,7 +401,19 @@ export default function AdminProductsPage() {
             </div>
           </div>
 
-          <MissingImageBanner count={counts?.withoutImage ?? 0} noun="products" />
+          <MissingImageBanner
+            count={missingImageCount}
+            noun="products"
+            showingOnly={activeMissingImageFilter}
+            onShowOnly={() => {
+              setOnlyMissingImage(true);
+              setPage(1);
+            }}
+            onClearFilter={() => {
+              setOnlyMissingImage(false);
+              setPage(1);
+            }}
+          />
 
           <div className="mt-6 flex-1 min-h-0 flex flex-col">
             <DataTable
@@ -481,7 +515,7 @@ export default function AdminProductsPage() {
           setIsCreateOpen(false);
           setCreatedProductId(null);
           setCreatedProductName("");
-          refetch();
+          void syncAfterMutation();
         }}
         title={createdProductId ? "Choose Attributes" : "Add Product"}
         description={
@@ -508,7 +542,7 @@ export default function AdminProductsPage() {
                   setIsCreateOpen(false);
                   setCreatedProductId(null);
                   setCreatedProductName("");
-                  refetch();
+                  void syncAfterMutation();
                 }}
                 className="h-10 rounded-xl bg-theme-primary hover:bg-theme-primary-hover px-5 text-sm font-semibold text-white transition-colors"
               >
@@ -542,7 +576,7 @@ export default function AdminProductsPage() {
                   setCreatedProductName(formData.name);
                 } else {
                   setIsCreateOpen(false);
-                  refetch();
+                  void syncAfterMutation();
                 }
               } catch (err: any) {
                 toast.error("Failed to create product", err?.message || "Please try again.");
@@ -558,6 +592,7 @@ export default function AdminProductsPage() {
         onClose={() => {
           setIsEditOpen(false);
           setSelectedProduct(null);
+          void syncAfterMutation();
         }}
         title="Update Product"
         description="Update the selected product"
@@ -599,7 +634,7 @@ export default function AdminProductsPage() {
 
                 setIsEditOpen(false);
                 setSelectedProduct(null);
-                refetch();
+                void syncAfterMutation();
               } catch (err: any) {
                 toast.error("Failed to update product", err?.message || "Please try again.");
               }
@@ -635,7 +670,7 @@ export default function AdminProductsPage() {
               await deleteMutation.mutateAsync(deleteId);
               toast.success("Product deleted", "The product was removed successfully.");
               setDeleteId(null);
-              refetch();
+              await syncAfterMutation(true);
             } catch (err: any) {
               toast.error("Failed to delete product", err?.message || "Please try again.");
             }

@@ -2,6 +2,7 @@ import { apiClient } from "@/lib/api/api-client";
 import type {
   AdminVariantResponse,
   AdminVariantImageResponse,
+  AdminVariantsCountResponse,
   GetAdminVariantsResult,
   CustomerVariantListItemDto,
   CustomerGlobalVariantListParams,
@@ -97,6 +98,14 @@ export async function getAdminVariants(
     body.isActive = params.isActive;
   }
 
+  if (params?.outOfStock !== undefined) {
+    body.outOfStock = params.outOfStock;
+  }
+
+  if (params?.missingImage !== undefined) {
+    body.missingImage = params.missingImage;
+  }
+
   if (typeof params?.minPrice === "number" && params.minPrice >= 0) {
     body.minPrice = params.minPrice;
   }
@@ -114,6 +123,49 @@ export async function getAdminVariants(
     data: response.data ?? [],
     meta: response.meta,
   };
+}
+
+export async function getAdminVariantsCount(
+  params?: AdminVariantListParams
+): Promise<AdminVariantsCountResponse> {
+  const body: Record<string, unknown> = {};
+
+  if (params?.search && params.search.trim()) {
+    body.search = params.search.trim();
+  }
+
+  const rawProductIds =
+    params?.productIds ??
+    ((params as { productId?: string } | undefined)?.productId
+      ? [String((params as { productId?: string }).productId)]
+      : undefined);
+  if (rawProductIds && rawProductIds.length > 0) {
+    body.productIds = rawProductIds.filter(Boolean);
+  }
+
+  if (params?.brandIds && params.brandIds.length > 0) {
+    body.brandIds = params.brandIds.filter(Boolean);
+  }
+
+  if (params?.categoryIds && params.categoryIds.length > 0) {
+    body.categoryIds = params.categoryIds.filter(Boolean);
+  }
+
+  const response = await apiClient.post<AdminVariantsCountResponse>(
+    "/api/admin/variants/count",
+    body
+  );
+
+  return (
+    response.data ?? {
+      active: 0,
+      inactive: 0,
+      inStock: 0,
+      outOfStock: 0,
+      all: 0,
+      withoutImage: 0,
+    }
+  );
 }
 
 export async function getAdminProductVariants(
