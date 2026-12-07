@@ -30,6 +30,16 @@ Date : 01-12-2026
 Date : 02-12-2026
 
    - Added Image Upload warning message for variant module 
-   - Fixed the Filter defects in Modals Modulegit 
+   - Fixed the Filter defects in Modals Module 
+
+
+##Version 1.0.4
+
+Date : 07-12-2026
+
+  - Highlighted the Delivery policy in the StoreFront
+  - Linked the Footer Shop section with Header Menu 
+  - "Connect with us" section in footer is linked with the admin settings link 
+  - Changed the CopyRight Content
 
 

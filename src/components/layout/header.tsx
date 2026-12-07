@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { LogIn, Search, Heart, ShoppingCart, Menu, User, LogOut, Truck } from "lucide-react";
+import { LogIn, Search, Heart, ShoppingCart, Menu, User, LogOut, Truck, Clock, RotateCcw } from "lucide-react";
 import { LOGOS, mobileBottomIcons } from "@/constants/storefront";
 import { NavButton } from "@/components/storefront/buttons/NavButton";
 import { IconButton } from "@/components/storefront/buttons/IconButton";
@@ -310,13 +310,31 @@ export function Header({
   return (
     <>
       {/* Top promo bar */}
-      <div className="w-full bg-[var(--brown-600)] text-white text-[11px] sm:text-xs font-medium">
-        <div className="w-full max-w-[1400px] 2xl:max-w-[1600px] 3xl:max-w-[1800px] mx-auto px-4 sm:px-6 md:px-8 h-8 flex items-center justify-center gap-2 sm:gap-6 text-center">
-          <span className="truncate">Free Delivery Across Tamil Nadu · ₹80 for Other States</span>
-          <span className="hidden sm:inline text-white/40">|</span>
-          <span className="hidden sm:inline truncate">Delivered in 3–7 Business Days</span>
-          <span className="hidden md:inline text-white/40">|</span>
-          <span className="hidden md:inline truncate">Easy 3 business days hassle free return</span>
+      <div className="w-full bg-gradient-to-r from-[var(--brown-900)] via-[var(--primary-800)] to-[var(--brown-900)] border-b border-[var(--tertiary-400)]/25 text-white text-[11px] lg:text-xs font-medium shadow-2xs">
+        <div className="w-full max-w-[1400px] 2xl:max-w-[1600px] 3xl:max-w-[1800px] mx-auto px-3 sm:px-6 md:px-8 min-h-9 py-1 flex items-center justify-center gap-2 sm:gap-3.5 lg:gap-6 text-center">
+          <span className="inline-flex items-center gap-1.5 min-w-0">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--tertiary-400)]/15 border border-[var(--tertiary-300)]/35 px-2.5 py-0.5 text-[var(--tertiary-200)] font-bold tracking-wide truncate">
+              <Truck className="h-3.5 w-3.5 text-[var(--tertiary-300)] shrink-0" strokeWidth={2} />
+              <span className="truncate">Free Delivery Across Tamil Nadu</span>
+            </span>
+            <span className="text-white/95 truncate">
+              · <strong className="font-bold text-white">₹80</strong> for Other States
+            </span>
+          </span>
+          <span className="hidden sm:inline-block h-3.5 w-px bg-white/25 shrink-0" aria-hidden="true" />
+          <span className="hidden sm:inline-flex items-center gap-1.5 min-w-0 text-white/95">
+            <Clock className="h-3.5 w-3.5 text-[var(--tertiary-300)] shrink-0" strokeWidth={2} />
+            <span className="truncate">
+              Delivered in <strong className="font-bold text-[var(--tertiary-200)]">3–7 Business Days</strong>
+            </span>
+          </span>
+          <span className="hidden md:inline-block h-3.5 w-px bg-white/25 shrink-0" aria-hidden="true" />
+          <span className="hidden md:inline-flex items-center gap-1.5 min-w-0 text-white/95">
+            <RotateCcw className="h-3.5 w-3.5 text-[var(--tertiary-300)] shrink-0" strokeWidth={2} />
+            <span className="truncate">
+              Easy <strong className="font-bold text-[var(--tertiary-200)]">3 business days</strong> hassle free return
+            </span>
+          </span>
         </div>
       </div>
 
