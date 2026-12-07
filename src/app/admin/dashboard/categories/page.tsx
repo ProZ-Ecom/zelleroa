@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState } from "react";
 import { FormModal } from "@/components/common/FormModal";
 import { ExportButton } from "@/components/common/export-button";
 import { exportDataToCsv } from "@/lib/export-csv";
@@ -9,6 +9,7 @@ import Image from "next/image";
 import { toast } from "@/components/ui/Toast";
 import {
   useCategories,
+  useCategoriesCount,
   useDeleteCategory,
   useCreateCategory,
   useUpdateCategory,
@@ -42,32 +43,29 @@ export default function AdminCategoriesPage() {
   const [onlyMissingImage, setOnlyMissingImage] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<CategoryListItem | null>(null);
 
-  const { data, isLoading, error, refetch } = useCategories({
-    pageSize: 500,
+  const { data: counts, refetch: refetchCounts } = useCategoriesCount({
     search: search || undefined,
+  });
+
+  const missingImageCount = counts?.withoutImage ?? 0;
+  const activeMissingImageFilter =
+    onlyMissingImage && (counts === undefined || missingImageCount > 0);
+
+  const { data, isLoading, error, refetch } = useCategories({
+    page,
+    pageSize,
+    search: search || undefined,
+    ...(activeMissingImageFilter ? { missingImage: true } : {}),
   });
 
   const createMutation = useCreateCategory();
   const updateMutation = useUpdateCategory();
   const deleteMutation = useDeleteCategory();
 
-  const allCategories = data?.success && data.data ? data.data : [];
-
-  // This page manages top-level categories only (Women, Men, Beauty, ...).
-  const rootCategories = useMemo(
-    () => allCategories.filter((c) => !c.parentId).sort((a, b) => a.sortOrder - b.sortOrder),
-    [allCategories]
-  );
-
-  const missingImageCount = useMemo(
-    () => rootCategories.filter((c) => !c.icon).length,
-    [rootCategories]
-  );
-
-  const visibleCategories = useMemo(
-    () => (onlyMissingImage ? rootCategories.filter((c) => !c.icon) : rootCategories),
-    [rootCategories, onlyMissingImage]
-  );
+  const categories = data?.success && data.data ? data.data : [];
+  const totalItems = data?.meta?.total ?? categories.length;
+  const totalPages =
+    data?.meta?.totalPages ?? Math.max(1, Math.ceil(totalItems / pageSize));
 
   const columns: ColumnDef<CategoryListItem, unknown>[] = [
     {
@@ -103,6 +101,23 @@ export default function AdminCategoriesPage() {
           {row.original.slug}
         </span>
       ),
+    },
+    {
+      id: "type",
+      header: "Category Type",
+      cell: ({ row }) => {
+        const isRoot = !row.original.parentId;
+        const parentName = row.original.parentName;
+        return isRoot ? (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 ring-1 ring-inset ring-blue-600/20">
+            Main Department
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 ring-1 ring-inset ring-amber-600/20">
+            {parentName ? `Sub: ${parentName}` : "Subcategory"}
+          </span>
+        );
+      },
     },
     {
       accessorKey: "sortOrder",
@@ -225,23 +240,23 @@ export default function AdminCategoriesPage() {
                 Import
               </Button>
 
-            <CanAct action="CREATE">
-              <Button
-                type="button"
-                onClick={() => setIsCreateOpen(true)}
-                className="h-11 rounded-xl bg-stone-900 hover:bg-stone-800 text-[#D4AF37] border border-[#D4AF37]/30 shadow-xs px-5 text-sm font-semibold transition-colors"
-              >
-                <Plus className="mr-2 h-4 w-4 text-[#D4AF37]" />
-                Add Category
-              </Button>
-            </CanAct>
+              <CanAct action="CREATE">
+                <Button
+                  type="button"
+                  onClick={() => setIsCreateOpen(true)}
+                  className="h-11 rounded-xl bg-stone-900 hover:bg-stone-800 text-[#D4AF37] border border-[#D4AF37]/30 shadow-xs px-5 text-sm font-semibold transition-colors"
+                >
+                  <Plus className="mr-2 h-4 w-4 text-[#D4AF37]" />
+                  Add Category
+                </Button>
+              </CanAct>
             </div>
           </div>
 
           <MissingImageBanner
             count={missingImageCount}
             noun="categories"
-            showingOnly={onlyMissingImage}
+            showingOnly={activeMissingImageFilter}
             onShowOnly={() => {
               setOnlyMissingImage(true);
               setPage(1);
@@ -255,10 +270,12 @@ export default function AdminCategoriesPage() {
           <div className="mt-6 flex-1 min-h-0 flex flex-col">
             <DataTable
               columns={columns}
-              data={visibleCategories}
+              data={categories}
               pageSize={pageSize}
               pageSizeOptions={[10, 20, 30, 50]}
-              page={page}
+              page={data?.meta?.page ?? page}
+              totalPages={totalPages}
+              totalItems={totalItems}
               onPageChange={setPage}
               onPageSizeChange={(newSize) => {
                 setPageSize(newSize);
@@ -281,7 +298,15 @@ export default function AdminCategoriesPage() {
               await deleteMutation.mutateAsync(deleteId);
               toast.success("Category deleted", "The category was removed successfully.");
               setDeleteId(null);
+              if (categories.length === 1 && page > 1) {
+                setPage(page - 1);
+              }
               refetch();
+              const countsRes = await refetchCounts();
+              if (onlyMissingImage && (countsRes.data?.withoutImage ?? 0) === 0) {
+                setOnlyMissingImage(false);
+                setPage(1);
+              }
             } catch (err: any) {
               toast.error("Failed to delete category", err?.message || "Please try again.");
             }
@@ -314,7 +339,10 @@ export default function AdminCategoriesPage() {
         })}
         schema={createAdminCategorySchema}
         createRow={(payload) => createMutation.mutateAsync(payload)}
-        onImported={() => refetch()}
+        onImported={() => {
+          refetch();
+          refetchCounts();
+        }}
       />
 
 
@@ -342,6 +370,7 @@ export default function AdminCategoriesPage() {
               toast.success("Category created", `"${data.name}" was added successfully.`);
               setIsCreateOpen(false);
               refetch();
+              refetchCounts();
             } catch (err: any) {
               toast.error("Failed to create category", err?.message || "Please try again.");
             }
@@ -389,7 +418,15 @@ export default function AdminCategoriesPage() {
                 toast.success("Category updated", `"${data.name}" was saved successfully.`);
                 setIsEditOpen(false);
                 setSelectedCategory(null);
+                if (activeMissingImageFilter && data.image && categories.length === 1 && page > 1) {
+                  setPage(page - 1);
+                }
                 refetch();
+                const countsRes = await refetchCounts();
+                if (onlyMissingImage && (countsRes.data?.withoutImage ?? 0) === 0) {
+                  setOnlyMissingImage(false);
+                  setPage(1);
+                }
               } catch (err: any) {
                 toast.error("Failed to update category", err?.message || "Please try again.");
               }

@@ -45,6 +45,17 @@ export interface OrderItemResponse {
   taxAmount: number;
   /** What the customer actually paid for this line, after the offer. */
   totalPrice: number;
+  /** Whether this order item has an active customer review. */
+  isReviewed?: boolean;
+  /** Summary of the review if one exists. */
+  review?: {
+    id: string;
+    rating: number;
+    title?: string | null;
+    comment?: string | null;
+    isApproved: boolean;
+    createdAt?: Date | string;
+  } | null;
 }
 
 export interface OrderAddressResponse {
@@ -109,7 +120,7 @@ export interface OrderListItemResponse {
   status: OrderStatus;
   paymentStatus: PaymentStatus;
   paymentMethod?: string;
-  orderSource?: "CUSTOMER_DIRECT" | "AGENT_PLACED_FOR_CUSTOMER" | "AGENT_OWN" | string | null;
+  orderSource?: "CUSTOMER_DIRECT" | "AGENT_PLACED_FOR_CUSTOMER" | "AGENT_OWN" | "POS" | "BULK_ORDER" | string | null;
   subtotal: number;
   discountAmount: number;
   taxAmount: number;
@@ -295,6 +306,7 @@ export interface AdminOrdersListParams {
   status?: OrderStatus;
   paymentStatus?: PaymentStatus;
   channel?: "all" | "online" | "pos";
+  orderSource?: "CUSTOMER_DIRECT" | "AGENT_PLACED_FOR_CUSTOMER" | "AGENT_OWN" | "POS" | "BULK_ORDER";
   sortBy?:
     | "orderNumber"
     | "createdAt"
@@ -359,6 +371,7 @@ export interface AdminOrdersCountResponse {
   total: number;
   return_requests?: number;
   replacement_requests?: number;
+  bulk_orders?: number;
   todayOrders?: number;
   totalRevenue?: number;
   channelCounts?: {

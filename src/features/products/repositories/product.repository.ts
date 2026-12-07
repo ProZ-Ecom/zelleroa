@@ -142,6 +142,10 @@ export const productRepository = {
       where.status = params.status;
     }
 
+    if (params.missingImage) {
+      where.images = { none: { is_active: true } };
+    }
+
     if (params.search) {
       const search = params.search.trim();
       where.OR = [

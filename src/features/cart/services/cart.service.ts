@@ -246,7 +246,7 @@ export const cartService = {
       throw ApiError.badRequest("Product variant is unavailable");
     }
 
-    // Stock is held per exact Color+Size row, so an out-of-stock Red/L is
+    // Stock is tracked per exact Color+Size row, so an out-of-stock Red/L is
     // rejected here even when Red/M and Blue/L are both available.
     const available = unitPrice.inventories?.quantity_available ?? 0;
     if (variant.out_of_stock || available <= 0) {
@@ -431,6 +431,28 @@ export const cartService = {
     }
 
     return formatCartResponse(updatedCart);
+  },
+
+  async moveItemToWishlist(
+    sessionUserId: string,
+    identifier: string
+  ): Promise<{ cart: CartResponse; movedVariantUnitPriceId: string }> {
+    const userId = await resolveInternalUserId(sessionUserId);
+
+    const result = await cartRepository.moveCartItemToWishlist({
+      userId,
+      identifier,
+      userInternalId: userId,
+    });
+
+    if (!result) {
+      throw ApiError.notFound("Cart item not found");
+    }
+
+    return {
+      cart: await formatCartResponse(result.cart),
+      movedVariantUnitPriceId: result.movedVariantUnitPriceId,
+    };
   },
 
   async clearCart(identity: CartIdentity): Promise<void> {

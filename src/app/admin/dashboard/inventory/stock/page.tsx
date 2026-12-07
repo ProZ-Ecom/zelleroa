@@ -60,9 +60,9 @@ function AvailableCell({ row }: { row: StockRow }) {
         <span className={cn("text-xs sm:text-sm md:text-base font-semibold tabular-nums", availableTone(row.status))}>
           {row.available}
         </span>
-        {row.reserved > 0 && (
-        <span className="ml-1 sm:ml-1.5 text-[10px] sm:text-xs text-neutral-500">+{row.reserved} in carts</span>
-        )}
+        <span className="ml-1.5 text-[10px] sm:text-xs text-neutral-500">
+          · {row.sold} sold
+        </span>
     </div>
   );
 }
@@ -254,7 +254,7 @@ function RowActions({ row, full = false }: { row: StockRow; full?: boolean }) {
               Color: r.colorName || "—",
               Size: r.sizeName || "—",
               Available: r.available,
-              Reserved: r.reserved,
+              Sold: r.sold,
               "Reorder at": r.threshold,
               Status: r.status,
       })),
@@ -488,7 +488,6 @@ function RowActions({ row, full = false }: { row: StockRow; full?: boolean }) {
                       setPage(1);
                     }}
                     className="bg-white min-h-[360px] sm:min-h-[440px]"
-                    tableClassName="min-w-full"
                   />
                 </div>
               </>

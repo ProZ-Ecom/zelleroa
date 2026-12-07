@@ -63,6 +63,10 @@ export const adminCategoriesQuerySchema = z.object({
   search: z.string().trim().optional(),
   isActive: z.boolean().optional(),
   parentId: z.string().trim().nullable().optional(),
+  missingImage: z
+    .enum(["true", "false"])
+    .transform((val) => val === "true")
+    .optional(),
 });
 
 export type AdminCategoriesQueryInput = z.infer<
@@ -88,6 +92,7 @@ export const adminCategoryListSchema = z
     search: z.string().trim().optional(),
     isActive: z.boolean().optional(),
     parentId: z.string().trim().nullable().optional(),
+    missingImage: z.boolean().optional(),
   })
   .strict();
 

@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { LogIn, Search, Heart, ShoppingCart, Menu, User, LogOut } from "lucide-react";
+import { LogIn, Search, Heart, ShoppingCart, Menu, User, LogOut, Truck } from "lucide-react";
 import { LOGOS, mobileBottomIcons } from "@/constants/storefront";
 import { NavButton } from "@/components/storefront/buttons/NavButton";
 import { IconButton } from "@/components/storefront/buttons/IconButton";
@@ -314,9 +314,9 @@ export function Header({
         <div className="w-full max-w-[1400px] 2xl:max-w-[1600px] 3xl:max-w-[1800px] mx-auto px-4 sm:px-6 md:px-8 h-8 flex items-center justify-center gap-2 sm:gap-6 text-center">
           <span className="truncate">Free Delivery Across Tamil Nadu · ₹80 for Other States</span>
           <span className="hidden sm:inline text-white/40">|</span>
-          <span className="hidden sm:inline truncate">Delivered in 3–7 Days</span>
+          <span className="hidden sm:inline truncate">Delivered in 3–7 Business Days</span>
           <span className="hidden md:inline text-white/40">|</span>
-          <span className="hidden md:inline truncate">3-Day Easy Returns</span>
+          <span className="hidden md:inline truncate">Easy 3 business days hassle free return</span>
         </div>
       </div>
 
@@ -408,6 +408,19 @@ export function Header({
                 </Link>
               )
             )
+          )}
+          {!headerMenu.some((item) => item.link === "/bulk-order") && (
+            <Link
+              href="/bulk-order"
+              className={`flex items-center gap-1 rounded-full px-1.5 xl:px-2.5 2xl:px-3.5 py-1 xl:py-1.5 text-[11px] xl:text-xs 2xl:text-sm font-medium transition-colors whitespace-nowrap shrink-0 tracking-tight xl:tracking-normal ${
+                pathname === "/bulk-order"
+                  ? "bg-theme-primary text-theme-primary-fg font-semibold"
+                  : "text-theme-primary hover:bg-theme-surface-muted"
+              }`}
+            >
+              <Truck className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+              <span>Bulk Orders</span>
+            </Link>
           )}
         </nav>
 
@@ -666,7 +679,7 @@ export function Header({
           onClick={() => {
             setIsOpen(false);
           }}
-          className={`fixed inset-0 z-40 bg-black/40 backdrop-blur-xs transition-all duration-500 ${
+          className={`fixed inset-0 z-[60] bg-black/40 backdrop-blur-xs transition-all duration-500 ${
             isOpen ? "opacity-100 visible" : "opacity-0 invisible"
           }`}
         />
@@ -674,7 +687,7 @@ export function Header({
         {/* Drawer Panel */}
         <div
           ref={menuRef}
-          className={`fixed top-0 right-0 z-50 h-screen w-72 bg-[var(--brown-600)] border-l border-white/20 transform transition-all duration-500 ease-in-out flex flex-col ${
+          className={`fixed top-0 right-0 z-[70] h-screen h-[100dvh] max-h-[100dvh] w-72 bg-[var(--brown-600)] border-l border-white/20 transform transition-all duration-500 ease-in-out flex flex-col ${
             isOpen ? "translate-x-0 shadow-2xl" : "translate-x-full invisible"
           }`}
         >
@@ -723,7 +736,48 @@ export function Header({
                   ))}
               </>
             )}
+            {!headerMenu.some((item) => item.link === "/bulk-order") && (
+              <Link
+                href="/bulk-order"
+                onClick={() => setIsOpen(false)}
+                className={`flex items-center gap-2.5 px-6 py-4 text-sm font-medium transition-colors ${
+                  pathname === "/bulk-order"
+                    ? "bg-white/15 text-white font-semibold"
+                    : "text-white hover:bg-white/10"
+                }`}
+              >
+                <Truck className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                <span>Bulk Orders</span>
+              </Link>
+            )}
           </nav>
+
+          {/* Menu Bottom: Logout when authenticated (or Login if guest) in mobile view */}
+          <div className="border-t border-white/20 p-4 pb-[calc(env(safe-area-inset-bottom,0px)+16px)] shrink-0 bg-[var(--brown-600)]">
+            {effectiveAuthenticated ? (
+              <button
+                type="button"
+                disabled={logout.isPending}
+                onClick={() => {
+                  setIsOpen(false);
+                  setShowLogoutConfirm(true);
+                }}
+                className="flex items-center gap-3 w-full px-4 py-3 rounded-xl text-sm font-semibold text-red-400 hover:bg-white/10 active:bg-white/20 transition-colors cursor-pointer disabled:opacity-60 text-left"
+              >
+                <LogOut className="h-5 w-5 text-red-400 shrink-0" />
+                <span>{logout.isPending ? "Logging out…" : "Logout"}</span>
+              </button>
+            ) : (
+              <Link
+                href="/login"
+                onClick={() => setIsOpen(false)}
+                className="flex items-center gap-3 w-full px-4 py-3 rounded-xl text-sm font-semibold text-white/90 hover:bg-white/10 active:bg-white/20 transition-colors"
+              >
+                <LogIn className="h-5 w-5 text-white/80 shrink-0" />
+                <span>Login / Register</span>
+              </Link>
+            )}
+          </div>
         </div>
       </>
 

@@ -49,9 +49,7 @@ const stockColumns: Column<StockRow>[] = [
   { header: "Category", cell: (r) => r.category, csv: (r) => r.category },
   { header: "Brand", cell: (r) => r.brand, csv: (r) => r.brand },
   { header: "Status", cell: (r) => <StatusPill status={r.status} />, csv: (r) => r.status },
-  { header: "On hand", align: "right", cell: (r) => count(r.onHand), csv: (r) => r.onHand },
-  { header: "Reserved", align: "right", cell: (r) => count(r.reserved), csv: (r) => r.reserved },
-  { header: "Sellable", align: "right", cell: (r) => count(r.sellable), csv: (r) => r.sellable },
+  { header: "Available", align: "right", cell: (r) => count(r.onHand), csv: (r) => r.onHand },
   { header: "Reorder at", align: "right", cell: (r) => count(r.reorderLevel), csv: (r) => r.reorderLevel },
   { header: "Avg cost", align: "right", cell: (r) => (r.avgCost == null ? "—" : moneyExact(r.avgCost)), csv: (r) => r.avgCost },
   {
@@ -152,7 +150,7 @@ export default function InventoryReportPage() {
               {isFetching && <span className="text-xs text-neutral-400">Updating…</span>}
             </div>
 
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:grid-cols-4">
               <MetricCard
                 label="Stock value at cost"
                 value={money(data.totals.valueAtCost)}
@@ -165,14 +163,14 @@ export default function InventoryReportPage() {
                 hint="What it would fetch at list price"
               />
               <MetricCard
-                label="Units on hand"
+                label="Available stock"
                 value={count(data.totals.unitsOnHand)}
-                hint={`${count(data.totals.unitsReserved)} already reserved`}
+                hint="Units currently available"
               />
               <MetricCard
-                label="Sellable now"
-                value={count(data.totals.unitsSellable)}
-                hint="On hand less reserved"
+                label="Sold in period"
+                value={count(data.totals.unitsSold)}
+                hint="Ordered units in this range"
                 tone="good"
               />
               <MetricCard

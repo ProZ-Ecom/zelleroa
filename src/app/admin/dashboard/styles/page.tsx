@@ -2,7 +2,9 @@
 
 import { useState, useMemo } from "react";
 import Link from "next/link";
-import { Plus, Pencil, Trash2, Eye } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { z } from "zod";
+import { Plus, Pencil, Trash2, Eye, Upload } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { DataTable } from "@/components/admin/data-table/DataTable";
 import { AdminPageHeader, AdminContent } from "@/components/admin/AdminPageHeader";
@@ -12,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FormModal } from "@/components/common/FormModal";
+import { ExcelImportDialog } from "@/components/common/ExcelImportDialog";
 import { SearchInput } from "@/components/ui/search-input";
 import { ClearFiltersButton } from "@/components/common/clear-filters-button";
 import { ExportButton } from "@/components/common/export-button";
@@ -19,6 +22,9 @@ import { exportDataToCsv } from "@/lib/export-csv";
 import { formatDate } from "@/lib/utils";
 import { useCategories } from "@/features/categories/hooks";
 import { useAdminProducts } from "@/features/products/hooks";
+import { getAdminProducts } from "@/features/products/api/get-products";
+import { useBrands } from "@/features/brands/hooks";
+import { getBrands } from "@/features/brands/api/get-brands";
 import {
   useStyleList,
   useCreateStyle,
@@ -26,10 +32,46 @@ import {
   useDeleteStyle,
 } from "@/features/styles/hooks";
 import { StyleForm, type StyleFormValues } from "@/features/styles/components";
+import { createAdminStyleSchema } from "@/features/styles/validations/admin-style.schema";
 import type { AdminStyleResponse } from "@/features/styles/types";
 import { toast } from "@/components/ui/Toast";
 import { cn } from "@/lib/utils";
 import { CanAct } from "@/features/access";
+
+const styleImportSchema = createAdminStyleSchema.extend({
+  productUuid: z.string({ message: "Product is required" }).uuid("Invalid product"),
+  basePrice: z
+    .number({ message: "Price is required and cannot be negative" })
+    .finite("Price is required and cannot be negative")
+    .min(0, "Price is required and cannot be negative"),
+});
+
+function toStyleSlug(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 220);
+}
+
+function parseImportBoolean(
+  val: unknown,
+  fieldLabel: string,
+  fallback: boolean
+): { value: boolean } | { error: string } {
+  if (val === undefined || val === null || String(val).trim() === "") {
+    return { value: fallback };
+  }
+  const normalized = String(val).trim().toLowerCase();
+  if (normalized === "yes" || normalized === "true" || normalized === "1") {
+    return { value: true };
+  }
+  if (normalized === "no" || normalized === "false" || normalized === "0") {
+    return { value: false };
+  }
+  return { error: `Invalid ${fieldLabel} value "${String(val)}". Use Yes or No.` };
+}
 
 export default function AdminStylesPage() {
   const [search, setSearch] = useState("");
@@ -39,6 +81,7 @@ export default function AdminStylesPage() {
   const [pageSize, setPageSize] = useState(10);
 
   const [isAddOpen, setIsAddOpen] = useState(false);
+  const [isImportOpen, setIsImportOpen] = useState(false);
   const [addProductUuid, setAddProductUuid] = useState("");
   const [isProductSelectOpen, setIsProductSelectOpen] = useState(false);
   const [editingStyle, setEditingStyle] = useState<AdminStyleResponse | null>(null);
@@ -54,6 +97,44 @@ export default function AdminStylesPage() {
 
   const { data: categoriesData } = useCategories({ pageSize: 100 });
   const { data: productsData } = useAdminProducts({ pageSize: 100 }); // API max is 100
+  const { data: filterProductsData } = useAdminProducts({
+    pageSize: 100,
+    ...(categoryFilter ? { categoryId: categoryFilter } : {}),
+  });
+  const { data: brandsData } = useBrands({ limit: 100 });
+
+  // Fetch all pages of active Products & Brands while the Import modal is open so Excel dropdowns include every record
+  const { data: allProductsForImport, isLoading: isLoadingImportProducts } = useQuery({
+    queryKey: ["admin", "products", "all-for-style-import"],
+    enabled: isImportOpen,
+    staleTime: 60 * 1000,
+    queryFn: async () => {
+      const first = await getAdminProducts({ page: 1, pageSize: 100, isActive: true, sortBy: "name", sortOrder: "asc" });
+      const list = [...(first.data ?? [])];
+      const totalPages = first.meta?.totalPages ?? 1;
+      for (let p = 2; p <= totalPages; p++) {
+        const res = await getAdminProducts({ page: p, pageSize: 100, isActive: true, sortBy: "name", sortOrder: "asc" });
+        list.push(...(res.data ?? []));
+      }
+      return list;
+    },
+  });
+
+  const { data: allBrandsForImport, isLoading: isLoadingImportBrands } = useQuery({
+    queryKey: ["admin", "brands", "all-for-style-import"],
+    enabled: isImportOpen,
+    staleTime: 60 * 1000,
+    queryFn: async () => {
+      const first = await getBrands({ page: 1, limit: 100 });
+      const list = [...(first.data ?? [])];
+      const totalPages = first.meta?.totalPages ?? 1;
+      for (let p = 2; p <= totalPages; p++) {
+        const res = await getBrands({ page: p, limit: 100 });
+        list.push(...(res.data ?? []));
+      }
+      return list;
+    },
+  });
 
   const createStyleMutation = useCreateStyle();
   const updateStyleMutation = useUpdateStyle();
@@ -61,7 +142,22 @@ export default function AdminStylesPage() {
 
   const styles = data?.data ?? [];
   const categories = categoriesData?.data ?? [];
-  const products = productsData?.data ?? [];
+  const importProducts = useMemo(
+    () => (allProductsForImport ?? productsData?.data ?? []).filter((p) => p.isActive !== false),
+    [allProductsForImport, productsData?.data]
+  );
+  const importBrands = useMemo(
+    () => (allBrandsForImport ?? brandsData?.data ?? []).filter((b) => b.isActive !== false),
+    [allBrandsForImport, brandsData?.data]
+  );
+  const importProductNames = useMemo(
+    () => [...importProducts].sort((a, b) => a.name.localeCompare(b.name)).map((p) => p.name),
+    [importProducts]
+  );
+  const importBrandNames = useMemo(
+    () => [...importBrands].sort((a, b) => a.name.localeCompare(b.name)).map((b) => b.name),
+    [importBrands]
+  );
 
   const categoryOptions = useMemo(
     () => [
@@ -77,13 +173,26 @@ export default function AdminStylesPage() {
   );
 
   const productOptions = useMemo(
-    () => products.map((p: any) => ({ value: p.id, label: p.name })),
-    [products]
+    () => (productsData?.data ?? []).map((p) => ({ value: p.id, label: p.name })),
+    [productsData?.data]
   );
 
+  const filterProducts = useMemo(() => {
+    const allProducts = productsData?.data ?? [];
+    if (!categoryFilter) return allProducts;
+    const fromCategoryQuery = (filterProductsData?.data ?? []).filter(
+      (p) => p.categoryId === categoryFilter
+    );
+    if (fromCategoryQuery.length > 0) return fromCategoryQuery;
+    return allProducts.filter((p) => p.categoryId === categoryFilter);
+  }, [categoryFilter, filterProductsData?.data, productsData?.data]);
+
   const productFilterOptions = useMemo(
-    () => [{ value: "", label: "All Products" }, ...productOptions],
-    [productOptions]
+    () => [
+      { value: "", label: "All Products" },
+      ...filterProducts.map((p) => ({ value: p.id, label: p.name })),
+    ],
+    [filterProducts]
   );
 
   const hasActiveFilters = Boolean(search.trim()) || Boolean(categoryFilter) || Boolean(productFilter);
@@ -132,13 +241,25 @@ export default function AdminStylesPage() {
       accessorKey: "colors",
       header: "Color",
       cell: ({ row }) => {
-        const colors = row.original.colors ?? [];
+        const colors = (row.original.colors ?? []).filter(Boolean);
         if (!colors.length) {
           return <span className="text-[var(--color-neutral-400)]">—</span>;
         }
+        if (colors.length <= 2) {
+          return (
+            <span className="text-[var(--color-neutral-700)] text-sm">
+              {colors.join(", ")}
+            </span>
+          );
+        }
+        const visibleColors = colors.slice(0, 2);
+        const remainingCount = colors.length - 2;
         return (
-          <span className="text-[var(--color-neutral-700)] text-sm">
-            {colors.join(", ")}
+          <span className="text-[var(--color-neutral-700)] text-sm inline-flex items-center flex-wrap gap-1" title={colors.join(", ")}>
+            <span>{visibleColors.join(", ")}</span>
+            <span className="text-xs font-semibold text-secondary-600 bg-secondary-50 px-1.5 py-0.5 rounded border border-secondary-200/60 whitespace-nowrap cursor-help">
+              (+{remainingCount} more)
+            </span>
           </span>
         );
       },
@@ -297,6 +418,7 @@ export default function AdminStylesPage() {
                   value={categoryFilter}
                   onChange={(e) => {
                     setCategoryFilter(e.target.value);
+                    setProductFilter("");
                     setPage(1);
                   }}
                   options={categoryOptions}
@@ -355,6 +477,15 @@ export default function AdminStylesPage() {
 
               <CanAct action="CREATE">
                 <Button
+                  variant="outline"
+                  onClick={() => setIsImportOpen(true)}
+                  className="h-11 rounded-xl px-5 text-sm font-semibold"
+                >
+                  <Upload className="mr-2 h-4 w-4" />
+                  Import
+                </Button>
+
+                <Button
                   onClick={() => setIsAddOpen(true)}
                   className="h-11 rounded-xl bg-stone-900 hover:bg-stone-800 text-[#D4AF37] border border-[#D4AF37]/30 shadow-xs px-5 text-sm font-semibold transition-colors"
                 >
@@ -384,6 +515,175 @@ export default function AdminStylesPage() {
           </div>
         </div>
       </AdminContent>
+
+      {/* IMPORT STYLES MODAL */}
+      <ExcelImportDialog
+        open={isImportOpen}
+        onClose={() => setIsImportOpen(false)}
+        title="Styles"
+        sampleFileName="styles"
+        sampleLoading={isLoadingImportProducts || isLoadingImportBrands}
+        columns={[
+          {
+            key: "product",
+            header: "Product Name",
+            required: true,
+            info: "Select an existing Product from the dropdown.",
+            options: importProductNames,
+            samples: [
+              importProductNames[0] ?? "Shirts",
+              importProductNames[1] ?? importProductNames[0] ?? "Jeans",
+            ],
+          },
+          {
+            key: "name",
+            header: "Style Name",
+            required: true,
+            info: "Style / model name (max 200 characters).",
+            samples: ["Classic Formal Shirt", "Slim Fit Stretch Jeans"],
+          },
+          {
+            key: "basePrice",
+            header: "Price (₹)",
+            required: true,
+            type: "number",
+            info: "Required base price (0 or more).",
+            samples: [1299, 1799],
+          },
+          {
+            key: "slug",
+            header: "Style Code",
+            info: "Lowercase letters, numbers, and hyphens. Generated from Style Name if blank.",
+            samples: ["classic-formal-shirt", "slim-fit-stretch-jeans"],
+          },
+          {
+            key: "sku",
+            header: "Style SKU",
+            info: "Optional SKU (max 100 characters, must be unique if set).",
+            samples: ["STY-SHIRT-01", "STY-JEANS-01"],
+          },
+          {
+            key: "brand",
+            header: "Brand Name",
+            info: "Optional brand for this Style. Leave blank for no brand.",
+            options: importBrandNames,
+            samples: ["", ""],
+          },
+          {
+            key: "shortDescription",
+            header: "Short Description",
+            info: "Optional short summary (max 500 characters).",
+            samples: ["Crisp woven formal shirt", "Comfort stretch denim"],
+          },
+          {
+            key: "description",
+            header: "Description",
+            info: "Optional detailed description.",
+            samples: ["100% combed cotton tailored fit", "Mid-rise 5-pocket denim"],
+          },
+          {
+            key: "isFeatured",
+            header: "Featured",
+            info: "Yes or No (defaults to No).",
+            samples: ["No", "Yes"],
+          },
+          {
+            key: "isDefault",
+            header: "Default",
+            info: "Yes or No (defaults to No).",
+            samples: ["No", "No"],
+          },
+          {
+            key: "isNewArrival",
+            header: "New Arrival",
+            info: "Yes or No (defaults to No).",
+            samples: ["No", "Yes"],
+          },
+          {
+            key: "newArrivalUntil",
+            header: "New Arrival Until",
+            info: "Optional YYYY-MM-DD end date when New Arrival is Yes.",
+            samples: ["", "2026-12-31"],
+          },
+          {
+            key: "isActive",
+            header: "Active",
+            info: "Yes or No (defaults to Yes).",
+            samples: ["Yes", "Yes"],
+          },
+        ]}
+        hint="Product (and optional Brand) must already exist (pick from the Excel cell dropdowns). Leave Brand Name blank for no brand. Style Code auto-fills from Style Name if left blank."
+        imageNotice="Style images and color/size variants cannot be sent in an Excel file. After importing, open each Style to upload its images and generate colors/sizes."
+        prepare={(row) => {
+          const findByName = <T,>(list: T[], getName: (item: T) => string, raw: unknown) =>
+            list.find(
+              (item) => getName(item).trim().toLowerCase() === String(raw ?? "").trim().toLowerCase()
+            );
+
+          const productNameRaw = String(row.product ?? "").trim();
+          if (!productNameRaw) return { error: "Product Name is required" };
+          const matchedProduct = findByName(importProducts, (p) => p.name, productNameRaw);
+          if (!matchedProduct) return { error: `Product "${productNameRaw}" not found` };
+
+          let brandId: string | undefined;
+          if (row.brand !== undefined && String(row.brand).trim() !== "") {
+            const matchedBrand = findByName(importBrands, (b) => b.name, row.brand);
+            if (!matchedBrand) return { error: `Brand "${String(row.brand)}" not found` };
+            brandId = matchedBrand.uuid || String(matchedBrand.id);
+          }
+
+          const isFeaturedRes = parseImportBoolean(row.isFeatured, "Featured", false);
+          if ("error" in isFeaturedRes) return isFeaturedRes;
+          const isDefaultRes = parseImportBoolean(row.isDefault, "Default", false);
+          if ("error" in isDefaultRes) return isDefaultRes;
+          const isNewArrivalRes = parseImportBoolean(row.isNewArrival, "New Arrival", false);
+          if ("error" in isNewArrivalRes) return isNewArrivalRes;
+          const isActiveRes = parseImportBoolean(row.isActive, "Active", true);
+          if ("error" in isActiveRes) return isActiveRes;
+
+          const name = String(row.name ?? "").trim();
+          const slug = toStyleSlug(row.slug !== undefined ? String(row.slug) : name);
+          const newArrivalUntil = isNewArrivalRes.value
+            ? (row.newArrivalUntil !== undefined && String(row.newArrivalUntil).trim() !== ""
+                ? String(row.newArrivalUntil).trim()
+                : null)
+            : null;
+
+          return {
+            productUuid: matchedProduct.id,
+            ...(brandId ? { brandId } : {}),
+            name,
+            slug,
+            sku: row.sku !== undefined && String(row.sku).trim() !== "" ? String(row.sku).trim() : null,
+            shortDescription:
+              row.shortDescription !== undefined && String(row.shortDescription).trim() !== ""
+                ? String(row.shortDescription).trim()
+                : null,
+            description:
+              row.description !== undefined && String(row.description).trim() !== ""
+                ? String(row.description).trim()
+                : null,
+            basePrice: row.basePrice,
+            isFeatured: isFeaturedRes.value,
+            isNewArrival: isNewArrivalRes.value,
+            newArrivalUntil,
+            isDefault: isDefaultRes.value,
+            isActive: isActiveRes.value,
+            outOfStock: false,
+          };
+        }}
+        schema={styleImportSchema}
+        createRow={async (payload) => {
+          const { productUuid, ...styleData } = payload;
+          return createStyleMutation.mutateAsync({
+            productUuid: String(productUuid),
+            data: styleData,
+          });
+        }}
+        onImported={() => {
+          refetch();
+        }}
+      />
 
       {/* ADD STYLE MODAL */}
       <FormModal
@@ -442,11 +742,6 @@ export default function AdminStylesPage() {
                       sku: formData.sku || null,
                       shortDescription: formData.shortDescription || null,
                       description: formData.description || null,
-                      ingredients: null,
-                      isReadyToMix: false,
-                      cookingRecipe: formData.cookingRecipe || null,
-                      shelfLife: null,
-                      vegType: "na",
                       basePrice: formData.basePrice ?? 0,
                       isFeatured: formData.isFeatured,
                       isNewArrival: formData.isNewArrival ?? false,
@@ -487,7 +782,6 @@ export default function AdminStylesPage() {
               sku: editingStyle.sku || "",
               shortDescription: editingStyle.shortDescription || "",
               description: editingStyle.description || "",
-              cookingRecipe: editingStyle.cookingRecipe || "",
               basePrice: editingStyle.basePrice ?? 0,
               isFeatured: editingStyle.isFeatured,
               isNewArrival: editingStyle.isNewArrival,
@@ -511,11 +805,6 @@ export default function AdminStylesPage() {
                     sku: formData.sku || null,
                     shortDescription: formData.shortDescription || null,
                     description: formData.description || null,
-                    ingredients: editingStyle.ingredients || null,
-                    isReadyToMix: editingStyle.isReadyToMix ?? false,
-                    cookingRecipe: formData.cookingRecipe || null,
-                    shelfLife: editingStyle.shelfLife || null,
-                    vegType: editingStyle.vegType || "na",
                     basePrice: formData.basePrice ?? 0,
                     isFeatured: formData.isFeatured,
                     isNewArrival: formData.isNewArrival ?? false,

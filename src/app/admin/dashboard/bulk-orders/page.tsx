@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import Link from "next/link";
 import {
   useAdminBulkOrders,
   type AdminBulkOrderListItem,
@@ -18,13 +19,17 @@ import { Select } from "@/components/ui/select";
 import { SearchInput } from "@/components/ui/search-input";
 import { ExportButton } from "@/components/common/export-button";
 import { exportDataToCsv } from "@/lib/export-csv";
+import { formatPhone } from "@/lib/utils/format-phone";
 import {
   PackagePlus,
+  PackageCheck,
   AlertCircle,
   CheckCircle2,
   Phone,
   Eye,
   RotateCcw,
+  RefreshCw,
+  XCircle,
 } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 
@@ -63,9 +68,9 @@ export default function AdminBulkOrdersPage() {
     return params;
   }, [page, pageSize, search, statusFilter]);
 
-  const { data, isLoading, error, refetch } = useAdminBulkOrders(queryParams);
+  const { data, isLoading, isFetching, error, refetch } = useAdminBulkOrders(queryParams);
 
-  const { data: allEnquiriesData } = useAdminBulkOrders({
+  const { data: allEnquiriesData, refetch: refetchAll } = useAdminBulkOrders({
     page: 1,
     pageSize: 100,
   });
@@ -77,6 +82,7 @@ export default function AdminBulkOrdersPage() {
   const totalCount = allEnquiriesData?.meta?.total ?? meta?.total ?? 0;
   const newCount = allEnquiries.filter((e) => e.status === "new").length;
   const contactedCount = allEnquiries.filter((e) => e.status === "contacted").length;
+  const acceptedCount = allEnquiries.filter((e) => e.status === "accepted").length;
   const closedCount = allEnquiries.filter((e) => e.status === "closed").length;
 
   const handleResetFilters = () => {
@@ -103,10 +109,17 @@ export default function AdminBulkOrdersPage() {
             Contacted
           </Badge>
         );
-      case "closed":
+      case "accepted":
         return (
           <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 gap-1 text-xs">
-            <CheckCircle2 className="h-3 w-3 text-emerald-600" />
+            <PackageCheck className="h-3 w-3 text-emerald-600" />
+            Accepted
+          </Badge>
+        );
+      case "closed":
+        return (
+          <Badge className="bg-neutral-100 text-neutral-700 border-neutral-200 gap-1 text-xs">
+            <XCircle className="h-3 w-3 text-neutral-500" />
             Closed
           </Badge>
         );
@@ -152,6 +165,13 @@ export default function AdminBulkOrdersPage() {
       header: "Product & Quantity",
       cell: ({ row }) => {
         const item = row.original;
+        const sellable = item.productInfo?.stock.sellable;
+        const isShort =
+          typeof sellable === "number" &&
+          item.status !== "accepted" &&
+          item.status !== "closed" &&
+          item.quantity > sellable;
+
         return (
           <div
             onClick={() => setSelectedEnquiry(item)}
@@ -160,7 +180,28 @@ export default function AdminBulkOrdersPage() {
             <p className="font-semibold text-neutral-800 text-sm truncate group-hover:text-secondary-600 transition-colors">
               {item.productInterest || "Not specified"}
             </p>
-            <p className="text-xs text-neutral-500">{item.quantity} units</p>
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-neutral-500">
+              <span>
+                {item.status === "accepted" && item.approvedQuantity
+                  ? `Approved: ${item.approvedQuantity} units`
+                  : `Requested: ${item.quantity} units`}
+              </span>
+              {typeof sellable === "number" &&
+                item.status !== "accepted" &&
+                item.status !== "closed" && (
+                  <span
+                    className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                      isShort
+                        ? "bg-red-50 text-red-700 border border-red-200"
+                        : "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                    }`}
+                  >
+                    {isShort
+                      ? `Stock: ${sellable} (Short ${item.quantity - sellable})`
+                      : `Stock: ${sellable} ready`}
+                  </span>
+                )}
+            </div>
           </div>
         );
       },
@@ -174,14 +215,26 @@ export default function AdminBulkOrdersPage() {
           className="inline-flex items-center gap-1 text-xs font-mono text-neutral-700 hover:text-secondary-600"
         >
           <Phone className="h-3 w-3" />
-          {row.original.phone}
+          {formatPhone(row.original.phone)}
         </a>
       ),
     },
     {
       accessorKey: "status",
       header: "Status",
-      cell: ({ row }) => getStatusBadge(row.original.status),
+      cell: ({ row }) => (
+        <div className="space-y-1">
+          {getStatusBadge(row.original.status)}
+          {row.original.convertedOrder && (
+            <Link
+              href="/admin/dashboard/orders/bulk"
+              className="block text-[11px] font-mono font-medium text-secondary-600 hover:underline"
+            >
+              {row.original.convertedOrder.orderNumber}
+            </Link>
+          )}
+        </div>
+      ),
     },
     {
       accessorKey: "createdAt",
@@ -247,9 +300,23 @@ export default function AdminBulkOrdersPage() {
       <AdminPageHeader
         title="Bulk Order Enquiries"
         description="Review bulk order enquiries submitted via the storefront and track follow-up status"
+        actions={
+          <button
+            type="button"
+            onClick={() => {
+              refetch();
+              refetchAll();
+            }}
+            disabled={isFetching}
+            className="inline-flex items-center gap-2 rounded-lg border border-input bg-background px-3 py-2 text-sm font-medium text-foreground shadow-xs transition-colors hover:bg-accent hover:text-accent-foreground disabled:opacity-50 cursor-pointer"
+          >
+            <RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`} />
+            <span>Refresh</span>
+          </button>
+        }
       />
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 flex-shrink-0">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4 flex-shrink-0">
         <StatsCard
           title="Total Enquiries"
           value={isLoading ? "—" : totalCount}
@@ -269,9 +336,15 @@ export default function AdminBulkOrdersPage() {
           description="Team has reached out"
         />
         <StatsCard
+          title="Accepted"
+          value={isLoading ? "—" : acceptedCount}
+          icon={PackageCheck}
+          description="Converted into orders"
+        />
+        <StatsCard
           title="Closed"
           value={isLoading ? "—" : closedCount}
-          icon={CheckCircle2}
+          icon={XCircle}
           description="Enquiry resolved"
         />
       </div>
@@ -300,6 +373,7 @@ export default function AdminBulkOrdersPage() {
                   { value: "all", label: "All Statuses" },
                   { value: "new", label: "New" },
                   { value: "contacted", label: "Contacted" },
+                  { value: "accepted", label: "Accepted" },
                   { value: "closed", label: "Closed" },
                 ]}
                 placeholder="Filter by Status"
@@ -327,10 +401,13 @@ export default function AdminBulkOrdersPage() {
                 enquiries.map((e) => ({
                   CustomerName: e.name,
                   Email: e.email,
-                  Phone: e.phone,
+                  Phone: formatPhone(e.phone, ""),
                   Company: e.companyName || "",
                   ProductInterest: e.productInterest || "",
-                  Quantity: e.quantity,
+                  RequestedQuantity: e.quantity,
+                  ApprovedQuantity: e.approvedQuantity ?? "",
+                  QuotedUnitPrice: e.quotedUnitPrice ?? "",
+                  OrderNumber: e.convertedOrder?.orderNumber || "",
                   Status: e.status,
                   ReceivedAt: e.createdAt ? new Date(e.createdAt).toLocaleDateString("en-IN") : "",
                 })),

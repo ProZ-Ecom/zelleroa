@@ -2,10 +2,12 @@ export interface CategoryListItem {
   id: number;
   name: string;
   slug: string;
-  icon?:string;
+  icon?: string;
   description: string | null;
   image: string | null;
   parentId: number | null;
+  parentName?: string | null;
+  parentUuid?: string | null;
   isActive: boolean;
   sortOrder: number;
   _count: {
@@ -19,7 +21,7 @@ export interface CategoryDetail extends CategoryListItem {
   metaDescription: string | null;
   createdAt: Date;
   updatedAt: Date;
-  
+
   parent: {
     id: number;
     name: string;
@@ -49,7 +51,8 @@ export interface GetCategoriesParams {
   page?: number;
   pageSize?: number;
   search?: string;
-  parentId?: number | null;
+  parentId?: number | string | null;
+  missingImage?: boolean;
 }
 
 export interface CreateCategoryInput {
@@ -76,6 +79,7 @@ export interface AdminCategoryResponse {
   isActive: boolean;
   sortOrder: number;
   parentId: string | null; // Public UUID of the parent category, if any
+  parentName?: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -95,6 +99,7 @@ export interface GetAdminCategoriesParams {
   search?: string;
   isActive?: boolean;
   parentId?: string | null;
+  missingImage?: boolean;
 }
 
 export interface CustomerCategoryDto {
@@ -107,7 +112,7 @@ export interface CustomerCategoryListParams {
   page?: number;
   pageSize?: number;
   search?: string;
-  sortBy?: "name" | "createdAt";
+  sortBy?: "name" | "createdAt" | "sortOrder";
   sortOrder?: "asc" | "desc";
 }
 
@@ -115,5 +120,6 @@ export interface AdminCategoriesCountResponse {
   active: number;
   inactive: number;
   all: number;
+  withoutImage: number;
 }
 

@@ -5,7 +5,6 @@ import { db } from "@/lib/db/prisma";
 import { Prisma } from "@/generated/prisma";
 import { ApiError } from "@/lib/api/api-error";
 import { formatVariantMeasurement } from "@/features/variants/utils/measurement.util";
-import { reservationService } from "@/features/inventory/services/reservation.service";
 import { recordStockMovement } from "@/features/inventory/services/stock-ledger.service";
 import { getReturnWindow } from "@/features/returns/lib/policy";
 import {
@@ -117,6 +116,19 @@ export const orderItemInclude = Prisma.validator<Prisma.OrderItemInclude>()({
         },
       },
     },
+  },
+  reviews: {
+    where: { is_active: true },
+    select: {
+      id: true,
+      uuid: true,
+      rating: true,
+      title: true,
+      comment: true,
+      isApproved: true,
+      createdAt: true,
+    },
+    take: 1,
   },
 });
 
@@ -264,6 +276,17 @@ export function formatOrderItem(
     discountAmount: Number(item.discount_amount ?? 0),
     taxAmount: Number(item.tax_amount),
     totalPrice: Number(item.total_price),
+    isReviewed: Boolean(item.reviews && item.reviews.length > 0),
+    review: item.reviews?.[0]
+      ? {
+          id: item.reviews[0].uuid || String(item.reviews[0].id),
+          rating: item.reviews[0].rating,
+          title: item.reviews[0].title ?? null,
+          comment: item.reviews[0].comment ?? null,
+          isApproved: item.reviews[0].isApproved,
+          createdAt: item.reviews[0].createdAt,
+        }
+      : null,
   };
 }
 
@@ -904,10 +927,6 @@ export const orderRepository = {
         }
       }
 
-      // Convert this cart's stock holds into confirmed holds against the
-      // order, before the exact-quantity decrement below.
-      if (params.cartId) await reservationService.confirmCart(tx, params.cartId, createdOrder.id);
-
       if (params.coupon) {
         await tx.coupon_usage.create({
           data: {
@@ -1253,7 +1272,9 @@ export const orderRepository = {
       is_active: true,
     };
 
-    if (params.channel === "pos") {
+    if (params.orderSource) {
+      where.order_source = params.orderSource;
+    } else if (params.channel === "pos") {
       where.order_source = "POS";
     } else if (params.channel === "online" || !params.channel) {
       where.order_source = { not: "POS" };
@@ -1279,6 +1300,9 @@ export const orderRepository = {
         { user: { email: { contains: s } } },
         { user: { phone: { contains: s } } },
         { user: { cust_id: { contains: s } } },
+        { manual_customer_name: { contains: s } },
+        { manual_customer_phone: { contains: s } },
+        { manual_customer_email: { contains: s } },
       ];
     }
 
@@ -1292,7 +1316,9 @@ export const orderRepository = {
       is_active: true,
     };
 
-    if (params.channel === "pos") {
+    if (params.orderSource) {
+      baseWhere.order_source = params.orderSource;
+    } else if (params.channel === "pos") {
       baseWhere.order_source = "POS";
     } else if (params.channel === "online" || !params.channel) {
       baseWhere.order_source = { not: "POS" };
@@ -1314,6 +1340,9 @@ export const orderRepository = {
         { user: { email: { contains: s } } },
         { user: { phone: { contains: s } } },
         { user: { cust_id: { contains: s } } },
+        { manual_customer_name: { contains: s } },
+        { manual_customer_phone: { contains: s } },
+        { manual_customer_email: { contains: s } },
       ];
     }
 
@@ -1368,11 +1397,15 @@ export const orderRepository = {
 
     let onlineCount = 0;
     let posCount = 0;
+    let bulkOrdersCount = 0;
     for (const cg of channelGrouped) {
       if (cg.order_source === "POS") {
         posCount += cg._count.id;
       } else {
         onlineCount += cg._count.id;
+        if (cg.order_source === "BULK_ORDER") {
+          bulkOrdersCount += cg._count.id;
+        }
       }
     }
 
@@ -1389,6 +1422,7 @@ export const orderRepository = {
       total: 0,
       return_requests: returnRequestsCount,
       replacement_requests: replacementRequestsCount,
+      bulk_orders: bulkOrdersCount,
       todayOrders: todayCount,
       totalRevenue: Number(revenueAgg._sum.totalAmount ?? 0),
       channelCounts: {
@@ -1406,6 +1440,7 @@ export const orderRepository = {
         status !== "total" &&
         status !== "return_requests" &&
         status !== "replacement_requests" &&
+        status !== "bulk_orders" &&
         status !== "todayOrders" &&
         status !== "totalRevenue" &&
         status !== "channelCounts"
