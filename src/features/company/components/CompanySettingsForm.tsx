@@ -539,7 +539,7 @@ export function CompanySettingsForm() {
           <div className="space-y-1.5 md:col-span-2">
             <label className="text-sm font-medium text-neutral-700 flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-black" />
-              Twitter / X Profile URL (Optional)
+              Twitter / X Profile URL
             </label>
             <Input
               value={socialLinks.twitter}

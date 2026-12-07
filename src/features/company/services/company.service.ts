@@ -8,9 +8,9 @@ import type { CompanyResponse, UpdateCompanyInput, SocialLinks } from "../types"
 export const SOCIAL_LINKS_KEY = "social_links";
 
 export const DEFAULT_SOCIAL_LINKS: SocialLinks = {
-  facebook: "https://facebook.com",
-  instagram: "https://instagram.com",
-  youtube: "https://youtube.com",
+  facebook: null,
+  instagram: null,
+  youtube: null,
   whatsapp: null,
   twitter: null,
 };
