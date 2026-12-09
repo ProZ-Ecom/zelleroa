@@ -75,7 +75,7 @@ Open [http://localhost:3000](http://localhost:3000).
 
 | Role     | Email                  | Password    |
 |----------|------------------------|-------------|
-| Admin    | admin@Zellora.com  | admin123    |
+| Admin    | zelloraindia@zellora.in | admin123    |
 | Customer | customer@example.com   | customer123|
 
 ## Project Structure

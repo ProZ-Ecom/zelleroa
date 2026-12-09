@@ -5,7 +5,12 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
-import { LOGOS, ICONS } from "@/constants/storefront";
+import {
+  LOGOS,
+  ICONS,
+  ORDER_CARE_EMAIL,
+  buildOrderCareMailto,
+} from "@/constants/storefront";
 import { ContactFormModal } from "@/features/contact/components/ContactFormModal";
 import { useCustomerCompany } from "@/features/customers/hooks/use-customer-company";
 import { useHeaderMenu } from "@/features/header-menu/hooks";
@@ -144,6 +149,7 @@ export function Footer() {
   );
 
   const companyName = company?.companyName?.trim() || "Zellora";
+  const supportEmail = company?.email?.trim() || "support@zellora.in";
   const socialLinks = company?.socialLinks;
 
   const whatsappLink = React.useMemo(
@@ -358,16 +364,22 @@ export function Footer() {
                 </div>
               </>
             )}
-            <div className={resolvedSocialPlatforms.length > 0 ? "mt-5 space-y-1.5 text-xs text-theme-text-subtle" : "mt-3 space-y-1.5 text-xs text-theme-text-subtle"}>
+            <div className={resolvedSocialPlatforms.length > 0 ? "mt-5 space-y-2 text-xs text-theme-text-subtle" : "mt-3 space-y-2 text-xs text-theme-text-subtle"}>
               <p className="font-semibold text-theme-text-primary">Customer Support</p>
-              <p className="text-theme-text-muted">
-                For any enquiries or assistance, reach us at:
-              </p>
-              <p>
-                <a href="mailto:support@zellora.com" className="font-medium text-theme-primary hover:underline transition-colors">
-                  support@zellora.com
-                </a>
-              </p>
+              <div className="space-y-1.5">
+                <p>
+                  <span className="text-theme-text-muted">General Enquiries: </span>
+                  <a href={`mailto:${supportEmail}`} className="font-medium text-theme-primary hover:underline transition-colors">
+                    {supportEmail}
+                  </a>
+                </p>
+                <p>
+                  <span className="text-theme-text-muted">Order Queries: </span>
+                  <a href={buildOrderCareMailto()} className="font-medium text-theme-primary hover:underline transition-colors">
+                    {ORDER_CARE_EMAIL}
+                  </a>
+                </p>
+              </div>
               <p>Mon – Sun: 10:00 AM – 6:00 PM</p>
             </div>
           </div>
