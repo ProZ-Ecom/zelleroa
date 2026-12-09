@@ -168,8 +168,8 @@ export const contacts = [
     id: 3,
     icon: ICONS.mail,
     title: "Mail",
-    value: "support@zellora.com",
-    link: "mailto:support@zellora.com",
+    value: "support@zellora.in",
+    link: "mailto:support@zellora.in",
   },
 ];
 
@@ -356,3 +356,32 @@ export interface StorefrontProduct {
   outOfStock?: boolean;
   unitPrices: StorefrontUnitPrice[];
 }
+
+/** Dedicated email address for post-order, shipping, cancellation, and return queries. */
+export const ORDER_CARE_EMAIL = "customercare@zellora.in";
+
+/**
+ * Builds a mailto link for order-related queries, pre-filling the order
+ * number in the subject when one is available.
+ */
+export function buildOrderCareMailto(orderNumber?: string | null): string {
+  const cleanOrderNumber = orderNumber?.trim().replace(/^#/, "");
+  const subject = cleanOrderNumber
+    ? `Order Query - ${cleanOrderNumber}`
+    : "Order Query";
+  return `mailto:${ORDER_CARE_EMAIL}?subject=${encodeURIComponent(subject)}`;
+}
+
+/** Extracts the order reference when the contact modal is opened from an order action. */
+export function extractOrderNumberFromSubject(subject?: string | null): string | null {
+  if (!subject) return null;
+  const match = subject.match(/order\s*#\s*([A-Za-z0-9-]+)/i);
+  return match?.[1] ?? null;
+}
+
+/** Contact details displayed on legal and policy pages. */
+export const POLICY_CONTACT_INFO = {
+  companyName: "Zellora",
+  email: "zelloraindia@zellora.in",
+  phones: ["8838972425", "9585051511"],
+} as const;

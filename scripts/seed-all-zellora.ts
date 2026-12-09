@@ -203,29 +203,13 @@ async function main() {
   }
 
   // Admin user
-  let adminUser = await prisma.user.findFirst({ where: { email: "admin@zellora.com" } });
+  let adminUser = await prisma.user.findFirst({ where: { email: "zelloraindia@zellora.in" } });
   if (!adminUser) {
     adminUser = await prisma.user.create({
       data: {
         uuid: crypto.randomUUID(),
         name: "Zellora Admin",
-        email: "admin@zellora.com",
-        password_hash: adminPassword,
-        roleId: adminRole.id,
-        status: "active",
-        email_verified_at: new Date(),
-      },
-    });
-  }
-
-  // Legacy Admin user (for convenience)
-  let legacyAdmin = await prisma.user.findFirst({ where: { email: "admin@rithusnacks.com" } });
-  if (!legacyAdmin) {
-    legacyAdmin = await prisma.user.create({
-      data: {
-        uuid: crypto.randomUUID(),
-        name: "Admin",
-        email: "admin@rithusnacks.com",
+        email: "zelloraindia@zellora.in",
         password_hash: adminPassword,
         roleId: adminRole.id,
         status: "active",
@@ -299,8 +283,7 @@ async function main() {
     });
   }
 
-  console.log(`✓ Admin User: admin@zellora.com / admin123`);
-  console.log(`✓ Admin User (alt): admin@rithusnacks.com / admin123`);
+  console.log(`✓ Admin User: zelloraindia@zellora.in / admin123`);
   console.log(`✓ Staff User: staff@zellora.com / admin123`);
   console.log(`✓ Customer User: customer@zellora.com / customer123`);
   console.log(`✓ Customer User: customer@example.com / customer123`);
@@ -380,7 +363,7 @@ async function main() {
         \`uuid\`, \`company_name\`, \`email\`, \`phone\`, \`address\`, \`city\`, \`state\`, \`country\`, \`pincode\`,
         \`gst_number\`, \`pan_number\`, \`website\`, \`is_active\`, \`created_at\`, \`updated_at\`
       ) VALUES (
-        UUID(), 'Zellora Couture & Lifestyle', 'support@zellora.com', '+91 9876543210',
+        UUID(), 'Zellora Couture & Lifestyle', 'support@zellora.in', '+91 9876543210',
         '104, Boutique Boulevard, 100 Feet Road, Indiranagar', 'Bengaluru', 'Karnataka', 'India', '560038',
         '29AAAAA0000A1Z5', 'AAAAA0000A', 'https://zellora.com', 1, NOW(), NOW()
       );
@@ -2458,7 +2441,7 @@ async function main() {
   console.log(`🧭 Header Nav Items:  ${headerItemsData.length}`);
   console.log(`💳 Demo Orders:       ${sampleOrderConfigs.length}`);
   console.log(`⭐ Verified Reviews:  ${reviewsData.length}`);
-  console.log(`👤 Admin Users:       admin@zellora.com / admin123, admin@rithusnacks.com / admin123`);
+  console.log(`👤 Admin Users:       zelloraindia@zellora.in / admin123`);
   console.log(`🛍️ Customer Users:    customer@zellora.com / customer123, customer@example.com / customer123`);
   console.log("=================================================\n");
 }

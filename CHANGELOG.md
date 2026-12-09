@@ -42,4 +42,11 @@ Date : 07-12-2026
   - "Connect with us" section in footer is linked with the admin settings link 
   - Changed the CopyRight Content
 
+##Version 1.0.5
+
+Date : 09-12-2026
+
+   - Email Changes done
+   - Changed the Admin Login Email
+  
 
