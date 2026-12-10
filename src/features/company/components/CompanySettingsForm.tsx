@@ -1,25 +1,31 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
-import Image from "next/image";
-import { Building2, Upload, Loader2, Save, MapPin, FileText, Globe, Mail, Phone, Share2 } from "lucide-react";
-import { useCompany, useUpdateCompany, useUploadCompanyLogo } from "../hooks/use-company";
+import React, { useState, useEffect } from "react";
+import { Building2, Loader2, Save, MapPin, FileText, Mail, Phone, Share2 } from "lucide-react";
+import { useCompany, useUpdateCompany } from "../hooks/use-company";
 import { Button, Input, Card, Switch, Skeleton, Textarea } from "@/components/ui";
-import { getImageUrl } from "@/lib/utils";
 import { usePincodeLookup } from "@/features/addresses/hooks/use-pincode-lookup";
 import type { UpdateCompanyInput } from "../types";
+
+function extractWhatsappDigits(raw?: string | null): string {
+  const trimmed = raw?.trim() || "";
+  if (!trimmed) return "";
+  if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+    const match = trimmed.match(/wa\.me\/(\d+)/i);
+    if (match?.[1]) return match[1].length === 12 && match[1].startsWith("91") ? match[1].slice(2) : match[1];
+  }
+  return trimmed;
+}
 
 export function CompanySettingsForm() {
   const { data: company, isLoading } = useCompany();
   const updateMutation = useUpdateCompany();
-  const uploadLogoMutation = useUploadCompanyLogo();
-
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [formData, setFormData] = useState<UpdateCompanyInput>({
     companyName: "",
     email: "",
     phone: "",
+    secondaryPhone: "",
     address: "",
     city: "",
     state: "",
@@ -27,7 +33,6 @@ export function CompanySettingsForm() {
     pincode: "",
     gstNumber: "",
     panNumber: "",
-    website: "",
     isActive: true,
   });
 
@@ -36,10 +41,10 @@ export function CompanySettingsForm() {
     facebook: "",
     youtube: "",
     whatsapp: "",
+    whatsappSecondary: "",
     twitter: "",
   });
 
-  const [logoPreview, setLogoPreview] = useState<string | null>(null);
   const { isLoading: isPincodeLoading, lookupError: pincodeLookupError, triggerLookup, resetLookup } = usePincodeLookup();
 
   const handlePincodeChange = (raw: string) => {
@@ -68,6 +73,7 @@ export function CompanySettingsForm() {
         companyName: company.companyName || "",
         email: company.email || "",
         phone: company.phone || "",
+        secondaryPhone: company.secondaryPhone || "",
         address: company.address || "",
         city: company.city || "",
         state: company.state || "",
@@ -75,7 +81,6 @@ export function CompanySettingsForm() {
         pincode: company.pincode || "",
         gstNumber: company.gstNumber || "",
         panNumber: company.panNumber || "",
-        website: company.website || "",
         isActive: company.isActive ?? true,
       });
       if (company.socialLinks) {
@@ -83,12 +88,10 @@ export function CompanySettingsForm() {
           instagram: company.socialLinks.instagram || "",
           facebook: company.socialLinks.facebook || "",
           youtube: company.socialLinks.youtube || "",
-          whatsapp: company.socialLinks.whatsapp || "",
+          whatsapp: extractWhatsappDigits(company.socialLinks.whatsapp),
+          whatsappSecondary: extractWhatsappDigits(company.socialLinks.whatsappSecondary),
           twitter: company.socialLinks.twitter || "",
         });
-      }
-      if (company.logo) {
-        setLogoPreview(getImageUrl(company.logo));
       }
     }
   }, [company]);
@@ -99,29 +102,6 @@ export function CompanySettingsForm() {
 
   const handleSocialChange = (field: keyof typeof socialLinks, value: string) => {
     setSocialLinks((prev) => ({ ...prev, [field]: value }));
-  };
-
-  const handleLogoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    // Show immediate local preview
-    const objectUrl = URL.createObjectURL(file);
-    setLogoPreview(objectUrl);
-
-    try {
-      const res = await uploadLogoMutation.mutateAsync(file);
-      if (res.logo) {
-        setLogoPreview(getImageUrl(res.logo));
-      }
-    } catch {
-      // If upload failed, revert to existing company logo
-      if (company?.logo) {
-        setLogoPreview(getImageUrl(company.logo));
-      } else {
-        setLogoPreview(null);
-      }
-    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -156,6 +136,14 @@ export function CompanySettingsForm() {
     const changedPhone = getChangedString(formData.phone, company?.phone);
     if (changedPhone !== undefined) payload.phone = changedPhone;
 
+    const changedSecondaryPhone = getChangedString(
+      formData.secondaryPhone,
+      company?.secondaryPhone
+    );
+    if (changedSecondaryPhone !== undefined) {
+      payload.secondaryPhone = changedSecondaryPhone;
+    }
+
     const changedAddress = getChangedString(formData.address, company?.address);
     if (changedAddress !== undefined) payload.address = changedAddress;
 
@@ -177,9 +165,6 @@ export function CompanySettingsForm() {
     const changedPan = getChangedString(formData.panNumber, company?.panNumber);
     if (changedPan !== undefined) payload.panNumber = changedPan;
 
-    const changedWebsite = getChangedString(formData.website, company?.website);
-    if (changedWebsite !== undefined) payload.website = changedWebsite;
-
     if (
       formData.isActive !== undefined &&
       company?.isActive !== undefined &&
@@ -194,7 +179,10 @@ export function CompanySettingsForm() {
       (socialLinks.facebook.trim() || null) !== (currentSocial.facebook?.trim() || null) ||
       (socialLinks.instagram.trim() || null) !== (currentSocial.instagram?.trim() || null) ||
       (socialLinks.youtube.trim() || null) !== (currentSocial.youtube?.trim() || null) ||
-      (socialLinks.whatsapp.trim() || null) !== (currentSocial.whatsapp?.trim() || null) ||
+      (socialLinks.whatsapp.trim() || null) !==
+        (extractWhatsappDigits(currentSocial.whatsapp).trim() || null) ||
+      (socialLinks.whatsappSecondary.trim() || null) !==
+        (extractWhatsappDigits(currentSocial.whatsappSecondary).trim() || null) ||
       (socialLinks.twitter.trim() || null) !== (currentSocial.twitter?.trim() || null);
 
     if (hasSocialChanged) {
@@ -203,6 +191,7 @@ export function CompanySettingsForm() {
         instagram: socialLinks.instagram.trim() || null,
         youtube: socialLinks.youtube.trim() || null,
         whatsapp: socialLinks.whatsapp.trim() || null,
+        whatsappSecondary: socialLinks.whatsappSecondary.trim() || null,
         twitter: socialLinks.twitter.trim() || null,
       };
     }
@@ -225,11 +214,11 @@ export function CompanySettingsForm() {
     );
   }
 
-  const isSaving = updateMutation.isPending || uploadLogoMutation.isPending;
+  const isSaving = updateMutation.isPending;
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6 mx-auto pb-12">
-      {/* 1. General Profile & Logo */}
+      {/* 1. General Information */}
       <Card className="p-6 border border-neutral-200 shadow-sm rounded-xl bg-white space-y-6">
         <div className="flex items-center gap-3 pb-4 border-b border-neutral-100">
           <div className="p-2 rounded-lg bg-secondary-50 text-secondary-600">
@@ -238,60 +227,14 @@ export function CompanySettingsForm() {
           <div>
             <h2 className="text-lg font-semibold text-neutral-900">General Information</h2>
             <p className="text-sm text-neutral-500">
-              Basic company details displayed across customer receipts, footer, and branding.
+              Basic company details displayed across customer receipts, footer, and policy pages.
             </p>
-          </div>
-        </div>
-
-        {/* Logo Upload */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-6 pt-2">
-          <div className="relative w-24 h-24 rounded-xl border-2 border-dashed border-neutral-300 bg-neutral-50 flex items-center justify-center overflow-hidden flex-shrink-0 group">
-            {logoPreview ? (
-              <Image
-                src={logoPreview}
-                alt="Company Logo"
-                fill
-                className="object-contain p-2"
-              />
-            ) : (
-              <Building2 className="w-8 h-8 text-neutral-400" />
-            )}
-            {uploadLogoMutation.isPending && (
-              <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
-                <Loader2 className="w-6 h-6 text-white animate-spin" />
-              </div>
-            )}
-          </div>
-
-          <div className="space-y-2">
-            <h3 className="text-sm font-medium text-neutral-800">Company Logo</h3>
-            <p className="text-xs text-neutral-500">
-              Recommended format: PNG or SVG with transparent background (Max 2MB).
-            </p>
-            <input
-              type="file"
-              ref={fileInputRef}
-              onChange={handleLogoSelect}
-              accept="image/png,image/jpeg,image/webp,image/svg+xml"
-              className="hidden"
-            />
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={uploadLogoMutation.isPending}
-              onClick={() => fileInputRef.current?.click()}
-              className="gap-2 cursor-pointer"
-            >
-              <Upload className="w-4 h-4" />
-              {uploadLogoMutation.isPending ? "Uploading..." : "Upload Logo"}
-            </Button>
           </div>
         </div>
 
         {/* Basic Fields */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-2">
-          <div className="space-y-1.5 md:col-span-2">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div className="space-y-1.5">
             <label className="text-sm font-medium text-neutral-700">Company Name *</label>
             <Input
               required
@@ -322,21 +265,26 @@ export function CompanySettingsForm() {
             <Input
               value={formData.phone || ""}
               onChange={(e) => handleInputChange("phone", e.target.value)}
-              placeholder="e.g. +91 9897567488"
+              placeholder="e.g. 8838972425"
             />
+            <p className="text-xs text-neutral-400">
+              Displayed on invoices, footer fallback, and policy contact pages
+            </p>
           </div>
 
-          <div className="space-y-1.5 md:col-span-2">
+          <div className="space-y-1.5">
             <label className="text-sm font-medium text-neutral-700 flex items-center gap-1.5">
-              <Globe className="w-4 h-4 text-neutral-400" />
-              Website URL
+              <Phone className="w-4 h-4 text-neutral-400" />
+              Secondary Phone
             </label>
             <Input
-              type="url"
-              value={formData.website || ""}
-              onChange={(e) => handleInputChange("website", e.target.value)}
-              placeholder="Enter the website URL"
+              value={formData.secondaryPhone || ""}
+              onChange={(e) => handleInputChange("secondaryPhone", e.target.value)}
+              placeholder="e.g. 9585051511"
             />
+            <p className="text-xs text-neutral-400">
+              Second contact number linked to Privacy Policy &amp; Terms pages
+            </p>
           </div>
         </div>
       </Card>
@@ -525,19 +473,6 @@ export function CompanySettingsForm() {
 
           <div className="space-y-1.5">
             <label className="text-sm font-medium text-neutral-700 flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#25D366]" />
-              WhatsApp Support Link / Number
-            </label>
-            <Input
-              value={socialLinks.whatsapp}
-              onChange={(e) => handleSocialChange("whatsapp", e.target.value)}
-              placeholder="Enter the WhatsApp support link or number"
-            />
-            <p className="text-xs text-neutral-400">Links with the WhatsApp icon and support link in footer</p>
-          </div>
-
-          <div className="space-y-1.5 md:col-span-2">
-            <label className="text-sm font-medium text-neutral-700 flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-black" />
               Twitter / X Profile URL
             </label>
@@ -547,6 +482,42 @@ export function CompanySettingsForm() {
               placeholder="Enter the Twitter / X profile URL"
             />
             <p className="text-xs text-neutral-400">Optional profile link for X (Twitter)</p>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium text-neutral-700 flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#25D366]" />
+              WhatsApp Support Number
+            </label>
+            <Input
+              type="tel"
+              inputMode="numeric"
+              maxLength={14}
+              value={socialLinks.whatsapp}
+              onChange={(e) => handleSocialChange("whatsapp", e.target.value)}
+              placeholder="e.g. 8838972425"
+            />
+            <p className="text-xs text-neutral-400">
+              Primary support number for Customer Service WhatsApp Support &amp; footer popup
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium text-neutral-700 flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#25D366]" />
+              WhatsApp Secondary Number
+            </label>
+            <Input
+              type="tel"
+              inputMode="numeric"
+              maxLength={14}
+              value={socialLinks.whatsappSecondary}
+              onChange={(e) => handleSocialChange("whatsappSecondary", e.target.value)}
+              placeholder="e.g. 9585051511"
+            />
+            <p className="text-xs text-neutral-400">
+              Optional second WhatsApp number shown in the footer social icon popup
+            </p>
           </div>
         </div>
       </Card>

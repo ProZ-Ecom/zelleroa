@@ -5,8 +5,10 @@ import { productRepository } from "../repositories/product.repository";
 import { categoryRepository } from "@/features/categories/repositories/category.repository";
 import { brandRepository } from "@/features/brands/repositories/brand.repository";
 import { hsnCodeRepository } from "@/features/hsn-codes/repositories/hsn-code.repository";
+import { attributeRepository } from "@/features/attributes/repositories/attribute.repository";
 import { userRepository } from "@/features/users/repositories/user.repository";
 import type { Prisma } from "@/generated/prisma";
+import type { VariationLevel } from "@/features/attributes/types";
 import type {
   AdminProductResponse,
   GetAdminProductsParams,
@@ -153,6 +155,35 @@ export const productService = {
       throw ApiError.conflict(`An active product with name '${data.name}' already exists`);
     }
 
+    // 6. Validate optional Product Attributes before creating product
+    const requestedAttributes = data.attributes ?? [];
+    let resolvedAttributes: Array<{
+      attr: { id: bigint; uuid: string | null; type: string };
+      variationLevel: VariationLevel;
+    }> = [];
+    if (requestedAttributes.length > 0) {
+      const requestedUuids = requestedAttributes.map((a) => a.attributeId);
+      if (new Set(requestedUuids).size !== requestedUuids.length) {
+        throw ApiError.badRequest("Each attribute can only be configured once per product");
+      }
+      const foundAttrs = await db.productAttribute.findMany({
+        where: { uuid: { in: requestedUuids }, is_active: true },
+        select: { id: true, uuid: true, type: true },
+      });
+      const byUuid = new Map(foundAttrs.map((a) => [a.uuid, a]));
+      resolvedAttributes = requestedAttributes.map((item) => {
+        const attr = byUuid.get(item.attributeId);
+        if (!attr) {
+          throw ApiError.badRequest("One or more selected attributes are invalid or inactive");
+        }
+        return {
+          attr,
+          variationLevel:
+            item.variationLevel ?? (attr.type === "color" ? "VARIANT" : "SKU"),
+        };
+      });
+    }
+
     const created = await productRepository.create({
       uuid: crypto.randomUUID(),
       categoryId: category.id,
@@ -166,6 +197,18 @@ export const productService = {
       created_by: adminId,
       updated_by: adminId,
     });
+
+    if (resolvedAttributes.length > 0) {
+      await attributeRepository.setAttributesForProduct(
+        created.id,
+        resolvedAttributes.map(({ attr, variationLevel }, idx) => ({
+          attributeId: attr.id,
+          isRequired: false,
+          sortOrder: idx,
+          variationLevel,
+        }))
+      );
+    }
 
     return formatAdminProductResponse(created, { uuid: category.uuid, name: category.name });
   },

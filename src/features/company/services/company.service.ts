@@ -6,12 +6,14 @@ import { uploadService } from "@/features/uploads/services/upload.service";
 import type { CompanyResponse, UpdateCompanyInput, SocialLinks } from "../types";
 
 export const SOCIAL_LINKS_KEY = "social_links";
+export const SECONDARY_PHONE_KEY = "company_secondary_phone";
 
 export const DEFAULT_SOCIAL_LINKS: SocialLinks = {
   facebook: null,
   instagram: null,
   youtube: null,
   whatsapp: null,
+  whatsappSecondary: null,
   twitter: null,
 };
 
@@ -27,6 +29,8 @@ async function getStoredSocialLinks(): Promise<SocialLinks> {
         instagram: typeof parsed.instagram === "string" ? parsed.instagram : null,
         youtube: typeof parsed.youtube === "string" ? parsed.youtube : null,
         whatsapp: typeof parsed.whatsapp === "string" ? parsed.whatsapp : null,
+        whatsappSecondary:
+          typeof parsed.whatsappSecondary === "string" ? parsed.whatsappSecondary : null,
         twitter: typeof parsed.twitter === "string" ? parsed.twitter : null,
       };
     }
@@ -56,13 +60,51 @@ async function saveSocialLinks(links: SocialLinks, adminId?: bigint | null) {
   });
 }
 
-function formatCompanyResponse(c: any, socialLinks?: SocialLinks | null): CompanyResponse {
+async function getStoredSecondaryPhone(): Promise<string | null> {
+  try {
+    const row = await db.settings.findUnique({
+      where: { key_name: SECONDARY_PHONE_KEY },
+    });
+    const trimmed = row?.value?.trim();
+    return trimmed ? trimmed : null;
+  } catch (err) {
+    console.error("Error reading company_secondary_phone from settings:", err);
+    return null;
+  }
+}
+
+async function saveSecondaryPhone(phone: string | null, adminId?: bigint | null) {
+  const value = phone?.trim() || "";
+  await db.settings.upsert({
+    where: { key_name: SECONDARY_PHONE_KEY },
+    create: {
+      key_name: SECONDARY_PHONE_KEY,
+      value,
+      type: "string",
+      created_by: adminId ?? null,
+      updated_by: adminId ?? null,
+    },
+    update: {
+      value,
+      type: "string",
+      updated_by: adminId ?? null,
+      updated_at: new Date(),
+    },
+  });
+}
+
+function formatCompanyResponse(
+  c: any,
+  socialLinks?: SocialLinks | null,
+  secondaryPhone?: string | null
+): CompanyResponse {
   return {
     id: c.uuid,
     companyName: c.companyName,
     logo: c.logo ?? null,
     email: c.email ?? null,
     phone: c.phone ?? null,
+    secondaryPhone: secondaryPhone ?? null,
     address: c.address ?? null,
     city: c.city ?? null,
     state: c.state ?? null,
@@ -82,14 +124,15 @@ function formatCompanyResponse(c: any, socialLinks?: SocialLinks | null): Compan
 
 export const companyService = {
   async getCompany(): Promise<CompanyResponse> {
-    const [company, socialLinks] = await Promise.all([
+    const [company, socialLinks, secondaryPhone] = await Promise.all([
       companyRepository.getCompany(),
       getStoredSocialLinks(),
+      getStoredSecondaryPhone(),
     ]);
     if (!company) {
       throw ApiError.notFound("Company settings not found");
     }
-    return formatCompanyResponse(company, socialLinks);
+    return formatCompanyResponse(company, socialLinks, secondaryPhone);
   },
 
   async updateCompany(
@@ -106,7 +149,13 @@ export const companyService = {
       await saveSocialLinks(data.socialLinks, adminId);
     }
 
-    const { socialLinks: _sl, ...companyData } = data;
+    if (data.secondaryPhone !== undefined) {
+      await saveSecondaryPhone(data.secondaryPhone ?? null, adminId);
+    }
+
+    const companyData: UpdateCompanyInput = { ...data };
+    delete companyData.socialLinks;
+    delete companyData.secondaryPhone;
 
     const existing = await companyRepository.getCompany();
 
@@ -117,8 +166,11 @@ export const companyService = {
       result = await companyRepository.createCompany(companyData, adminId);
     }
 
-    const latestSocialLinks = await getStoredSocialLinks();
-    return formatCompanyResponse(result, latestSocialLinks);
+    const [latestSocialLinks, latestSecondaryPhone] = await Promise.all([
+      getStoredSocialLinks(),
+      getStoredSecondaryPhone(),
+    ]);
+    return formatCompanyResponse(result, latestSocialLinks, latestSecondaryPhone);
   },
 
   async uploadLogo(
@@ -160,10 +212,13 @@ export const companyService = {
       );
     }
 
-    const socialLinks = await getStoredSocialLinks();
+    const [socialLinks, secondaryPhone] = await Promise.all([
+      getStoredSocialLinks(),
+      getStoredSecondaryPhone(),
+    ]);
     return {
       logo: newLogoPath,
-      company: formatCompanyResponse(updatedCompany, socialLinks),
+      company: formatCompanyResponse(updatedCompany, socialLinks, secondaryPhone),
     };
   },
 };

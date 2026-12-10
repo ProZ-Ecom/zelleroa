@@ -316,32 +316,52 @@ export const importOtherAttributeTokenSchema = z
   })
   .strict();
 
+export const importAttributeValueSelectionSchema = z
+  .object({
+    attributeId: z.string().trim().uuid("Invalid attribute UUID format"),
+    valueName: z.string().trim().min(1, "Attribute value cannot be empty"),
+  })
+  .strict();
+
 export const importVariantRowSchema = z
   .object({
     styleUuid: z
-      .string({ message: "Model (Style) is required" })
+      .string({ message: "Style is required" })
       .trim()
       .uuid("Invalid Style UUID format"),
+    attributes: z.array(importAttributeValueSelectionSchema).optional().default([]),
     colors: z.array(z.string().trim().min(1)).optional().default([]),
     sizes: z.array(z.string().trim().min(1)).optional().default([]),
     otherAttributes: z.array(importOtherAttributeTokenSchema).optional().default([]),
-    unitId: z
-      .string({ message: "Unit is required" })
+    slug: z
+      .string({ message: "Item Code is required" })
       .trim()
-      .uuid("Invalid Unit UUID format"),
+      .min(1, "Item Code is required")
+      .max(255, "Item Code cannot exceed 255 characters"),
+    isFeatured: z.boolean().optional().default(false),
+    sku: z
+      .string({ message: "SKU is required" })
+      .trim()
+      .min(1, "SKU is required")
+      .max(100, "SKU cannot exceed 100 characters"),
+    unitId: z
+      .string()
+      .trim()
+      .uuid("Invalid Unit UUID format")
+      .optional(),
     unitValue: z.coerce
       .number({ message: "Pack value must be a number" })
       .gt(0, "Pack value must be greater than 0")
       .optional()
       .default(1),
     defaultPrice: z.coerce
-      .number({ message: "Price override must be a valid number" })
+      .number({ message: "Price must be a valid number" })
       .min(0, "Price cannot be negative")
       .optional(),
     initialStock: z.coerce
-      .number({ message: "Opening stock must be a whole number" })
-      .int("Opening stock must be a whole number")
-      .min(0, "Opening stock cannot be negative")
+      .number({ message: "Stock must be a whole number" })
+      .int("Stock must be a whole number")
+      .min(0, "Stock cannot be negative")
       .optional()
       .default(0),
     activate: z.boolean().optional().default(true),

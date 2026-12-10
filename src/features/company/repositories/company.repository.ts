@@ -79,6 +79,10 @@ export const companyRepository = {
       };
     }
 
+    if (Object.keys(updateData).length === 0) {
+      return this.getCompany();
+    }
+
     return db.company.update({
       where: { id },
       data: updateData,
@@ -99,6 +103,10 @@ export const companyRepository = {
       updateData.users_companies_updated_byTousers = {
         connect: { id: adminId },
       };
+    }
+
+    if (Object.keys(updateData).length === 0) {
+      return this.getCompany();
     }
 
     return db.company.update({

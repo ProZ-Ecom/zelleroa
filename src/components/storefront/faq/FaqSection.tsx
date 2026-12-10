@@ -312,7 +312,7 @@ export function FaqSection() {
                 <div className="mt-6 hidden overflow-hidden rounded-2xl border border-[var(--cream-border)] bg-white lg:block">
                   <div className="relative h-32 w-full">
                     <Image
-                      src="/images/Aboutus_ourstory_img1.jpg"
+                      src="/images/image.png"
                       alt="Artisanal craftsmanship at Zellora studio"
                       fill
                       sizes="260px"

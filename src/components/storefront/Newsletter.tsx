@@ -10,6 +10,7 @@ import { contacts } from "@/constants/storefront";
 export function Newsletter() {
   const [email, setEmail] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
+  const [successNote, setSuccessNote] = React.useState<string | null>(null);
   const subscribe = useNewsletterSubscribe();
 
   const whatsapp = contacts.find((c) => c.title === "WhatsApp");
@@ -17,6 +18,7 @@ export function Newsletter() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setSuccessNote(null);
     const parsed = emailField.safeParse(email);
     if (!parsed.success) {
       setError(parsed.error.issues[0].message);
@@ -25,7 +27,14 @@ export function Newsletter() {
     subscribe.mutate(
       { email: parsed.data },
       {
-        onSuccess: () => setEmail(""),
+        onSuccess: (res) => {
+          setEmail("");
+          setSuccessNote(
+            res.emailSent === false
+              ? "You're subscribed! Confirmation email is temporarily delayed."
+              : "You're on the list! Watch your inbox for updates."
+          );
+        },
         onError: (err) => setError(err instanceof Error ? err.message : "Something went wrong"),
       }
     );
@@ -56,7 +65,14 @@ export function Newsletter() {
               maxLength={EMAIL_MAX_LENGTH}
               required
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (subscribe.isSuccess || subscribe.isError) {
+                  subscribe.reset();
+                }
+                if (successNote) setSuccessNote(null);
+                if (error) setError(null);
+              }}
               placeholder="Enter your email address"
               className="w-full h-12 px-4 rounded-md border border-theme-border bg-white text-sm text-theme-text-primary placeholder:text-theme-text-subtle outline-none focus:border-theme-primary transition-colors"
             />
@@ -73,11 +89,11 @@ export function Newsletter() {
           {error && <p className="mt-2 text-xs font-medium text-red-600">{error}</p>}
           {subscribe.isSuccess && !error && (
             <p className="mt-2 text-xs font-medium text-emerald-600">
-              You&apos;re on the list! Watch your inbox for updates.
+              {successNote || "You're on the list! Watch your inbox for updates."}
             </p>
           )}
 
-          {whatsapp && (
+          {/* {whatsapp && (
             <Link
               href={whatsapp.link}
               target="_blank"
@@ -88,7 +104,7 @@ export function Newsletter() {
               Get instant updates &amp; order tracking on WhatsApp
               <ArrowRight className="h-3.5 w-3.5 text-theme-primary" />
             </Link>
-          )}
+          )} */}
         </div>
       </div>
     </section>

@@ -4,13 +4,14 @@ import * as React from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ShieldCheck } from "lucide-react";
+import { ArrowUpRight, ShieldCheck } from "lucide-react";
 import {
   LOGOS,
   ICONS,
   ORDER_CARE_EMAIL,
   buildOrderCareMailto,
 } from "@/constants/storefront";
+import { Modal } from "@/components/ui/modal";
 import { ContactFormModal } from "@/features/contact/components/ContactFormModal";
 import { useCustomerCompany } from "@/features/customers/hooks/use-customer-company";
 import { useHeaderMenu } from "@/features/header-menu/hooks";
@@ -95,6 +96,26 @@ function normalizeWhatsappHref(raw?: string | null): string | null {
   return `https://wa.me/${clean}`;
 }
 
+function formatWhatsappDisplay(raw?: string | null): string {
+  const trimmed = raw?.trim() || "";
+  const urlMatch = trimmed.match(/wa\.me\/(\d+)/i);
+  const digits = (urlMatch?.[1] ?? trimmed).replace(/\D/g, "");
+  if (digits.length === 12 && digits.startsWith("91")) {
+    return `+91 ${digits.slice(2, 7)} ${digits.slice(7)}`;
+  }
+  if (digits.length === 10) {
+    return `+91 ${digits.slice(0, 5)} ${digits.slice(5)}`;
+  }
+  return trimmed;
+}
+
+interface WhatsappOption {
+  key: string;
+  label: string;
+  href: string;
+  display: string;
+}
+
 interface FooterLinkProps extends React.ComponentProps<typeof Link> {
   children: React.ReactNode;
 }
@@ -131,6 +152,7 @@ function FooterLink({ href, onClick, children, ...props }: FooterLinkProps) {
 
 export function Footer() {
   const [isContactModalOpen, setIsContactModalOpen] = React.useState(false);
+  const [isWhatsappModalOpen, setIsWhatsappModalOpen] = React.useState(false);
 
   const { data: company } = useCustomerCompany();
   const { data: headerMenu = [], isLoading: isMenuLoading } = useHeaderMenu();
@@ -155,16 +177,37 @@ export function Footer() {
   const whatsappLink = React.useMemo(
     () =>
       normalizeWhatsappHref(socialLinks?.whatsapp) ??
-      normalizeWhatsappHref(company?.phone || "8667380899")!,
+      normalizeWhatsappHref(company?.phone || "8838972425")!,
     [company?.phone, socialLinks?.whatsapp]
   );
+
+  const whatsappOptions = React.useMemo<WhatsappOption[]>(() => {
+    const entries: Array<{ key: string; label: string; raw?: string | null }> = [
+      { key: "support", label: "Support Desk", raw: socialLinks?.whatsapp },
+      { key: "secondary", label: "Alternate Number", raw: socialLinks?.whatsappSecondary },
+    ];
+    const seen = new Set<string>();
+    const options: WhatsappOption[] = [];
+    for (const entry of entries) {
+      const href = normalizeWhatsappHref(entry.raw);
+      if (!href || seen.has(href)) continue;
+      seen.add(href);
+      options.push({
+        key: entry.key,
+        label: entry.label,
+        href,
+        display: formatWhatsappDisplay(entry.raw),
+      });
+    }
+    return options;
+  }, [socialLinks?.whatsapp, socialLinks?.whatsappSecondary]);
 
   const resolvedSocialPlatforms = React.useMemo(() => {
     const linkByPlatform: Record<string, string | null> = {
       facebook: normalizeHttpUrl(socialLinks?.facebook),
       instagram: normalizeHttpUrl(socialLinks?.instagram),
       youtube: normalizeHttpUrl(socialLinks?.youtube),
-      whatsapp: normalizeWhatsappHref(socialLinks?.whatsapp),
+      whatsapp: whatsappOptions[0]?.href ?? null,
     };
 
     const list: Array<{
@@ -200,7 +243,7 @@ export function Footer() {
     }
 
     return list;
-  }, [socialLinks]);
+  }, [socialLinks, whatsappOptions]);
 
   return (
     <footer className="w-full bg-white border-t border-theme-border">
@@ -334,33 +377,52 @@ export function Footer() {
                   Follow our official channels for new arrivals &amp; exclusive offers.
                 </p>
                 <div className="mt-4 flex flex-wrap items-center gap-3">
-                  {resolvedSocialPlatforms.map((item) => (
-                    <a
-                      key={item.name}
-                      href={item.href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={`Follow ${companyName} on ${item.label}`}
-                      className={cn(
-                        "inline-flex h-9 w-9 shrink-0 aspect-square items-center justify-center rounded-full p-0 text-white transition-all duration-200 hover:scale-110 cursor-pointer",
-                        item.bgClass
-                      )}
-                    >
-                      {item.icon ? (
-                        <Image
-                          src={item.icon}
-                          alt={item.label}
-                          width={17}
-                          height={17}
-                          className="h-[17px] w-[17px] shrink-0 object-contain"
-                        />
-                      ) : (
-                        <svg className="w-3.5 h-3.5 shrink-0 fill-current text-white" viewBox="0 0 24 24" aria-hidden="true">
-                          <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
-                        </svg>
-                      )}
-                    </a>
-                  ))}
+                  {resolvedSocialPlatforms.map((item) => {
+                    const iconClassName = cn(
+                      "inline-flex h-9 w-9 shrink-0 aspect-square items-center justify-center rounded-full p-0 text-white transition-all duration-200 hover:scale-110 cursor-pointer",
+                      item.bgClass
+                    );
+                    const iconContent = item.icon ? (
+                      <Image
+                        src={item.icon}
+                        alt={item.label}
+                        width={17}
+                        height={17}
+                        className="h-[17px] w-[17px] shrink-0 object-contain"
+                      />
+                    ) : (
+                      <svg className="w-3.5 h-3.5 shrink-0 fill-current text-white" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+                      </svg>
+                    );
+
+                    if (item.name === "whatsapp" && whatsappOptions.length > 1) {
+                      return (
+                        <button
+                          key={item.name}
+                          type="button"
+                          onClick={() => setIsWhatsappModalOpen(true)}
+                          aria-label={`Connect with ${companyName} on WhatsApp`}
+                          className={iconClassName}
+                        >
+                          {iconContent}
+                        </button>
+                      );
+                    }
+
+                    return (
+                      <a
+                        key={item.name}
+                        href={item.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`Follow ${companyName} on ${item.label}`}
+                        className={iconClassName}
+                      >
+                        {iconContent}
+                      </a>
+                    );
+                  })}
                 </div>
               </>
             )}
@@ -399,6 +461,66 @@ export function Footer() {
         open={isContactModalOpen}
         onClose={() => setIsContactModalOpen(false)}
       />
+
+      <Modal
+        open={isWhatsappModalOpen}
+        onClose={() => setIsWhatsappModalOpen(false)}
+        title={
+          <span className="flex items-center gap-2.5 pr-6">
+            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#25D366]">
+              <Image
+                src={ICONS.whatsapp1}
+                alt="WhatsApp"
+                width={17}
+                height={17}
+                className="h-[17px] w-[17px] object-contain"
+              />
+            </span>
+            <span>Chat on WhatsApp</span>
+          </span>
+        }
+        description={`Select a ${companyName} WhatsApp number to start a conversation.`}
+        className="max-w-sm"
+      >
+        <div className="space-y-2.5 pt-1">
+          {whatsappOptions.map((option, idx) => (
+            <a
+              key={option.key}
+              href={option.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => setIsWhatsappModalOpen(false)}
+              className="group flex items-center justify-between gap-3 rounded-xl border border-neutral-200 bg-neutral-50/70 px-4 py-3 transition-all hover:border-[#25D366] hover:bg-[#25D366]/5"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#25D366] text-white shadow-sm shadow-green-500/20">
+                  <Image
+                    src={ICONS.whatsapp1}
+                    alt=""
+                    width={17}
+                    height={17}
+                    className="h-[17px] w-[17px] object-contain"
+                  />
+                </span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-semibold text-neutral-900 truncate">
+                      {option.display}
+                    </span>
+                    {idx === 0 && (
+                      <span className="inline-flex items-center rounded-full bg-[#25D366]/15 px-2 py-0.5 text-[10px] font-semibold text-[#15803d]">
+                        Support
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-neutral-500">{option.label}</p>
+                </div>
+              </div>
+              <ArrowUpRight className="h-4 w-4 shrink-0 text-neutral-400 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#15803d]" />
+            </a>
+          ))}
+        </div>
+      </Modal>
     </footer>
   );
 }
