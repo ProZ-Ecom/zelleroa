@@ -17,10 +17,8 @@ import { toast } from "@/components/ui/Toast";
 import { useProducts } from "@/features/products/hooks";
 import { getAdminProducts } from "@/features/products/api/get-products";
 import { getAdminStyleList } from "@/features/styles/api/get-styles";
-import { useUnits } from "@/features/units/hooks";
-import { getUnits } from "@/features/units/api/get-units";
-import { getAdminAttributes } from "@/features/attributes/api/get-attributes";
-import { ExcelImportDialog } from "@/components/common/ExcelImportDialog";
+import { useConfiguredAttributesForProduct } from "@/features/attributes/hooks/use-attributes";
+import { ExcelImportDialog, type ImportColumn } from "@/components/common/ExcelImportDialog";
 import { NoImagePlaceholder } from "@/components/common/NoImagePlaceholder";
 import { MissingImageBanner } from "@/components/common/MissingImageBanner";
 import { importVariantRowSchema } from "@/features/variants/validations/admin-variant.schema";
@@ -89,39 +87,6 @@ function parseVariantImportBool(
   return { error: `Invalid ${fieldLabel} value "${String(val)}". Use Yes or No.` };
 }
 
-function splitImportList(raw: unknown): string[] {
-  if (raw === undefined || raw === null) return [];
-  const list = String(raw)
-    .split(",")
-    .map((part) => part.trim())
-    .filter(Boolean);
-  return Array.from(new Set(list));
-}
-
-function parseOtherAttributesCell(
-  raw: unknown
-): Array<{ attributeName?: string; valueName: string }> {
-  if (raw === undefined || raw === null) return [];
-  const segments = String(raw)
-    .split(/[;|,]+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-  const tokens: Array<{ attributeName?: string; valueName: string }> = [];
-  let activePrefix: string | undefined;
-  for (const seg of segments) {
-    const colonIdx = seg.indexOf(":");
-    if (colonIdx > -1) {
-      const attr = seg.slice(0, colonIdx).trim();
-      const val = seg.slice(colonIdx + 1).trim();
-      if (attr) activePrefix = attr;
-      if (val) tokens.push({ attributeName: attr || undefined, valueName: val });
-    } else {
-      tokens.push({ attributeName: activePrefix, valueName: seg });
-    }
-  }
-  return tokens;
-}
-
 export default function AdminVariantsPage() {
   const [search, setSearch] = useState("");
   const [selectedProductFilter, setSelectedProductFilter] =
@@ -139,6 +104,7 @@ export default function AdminVariantsPage() {
   // Add Stepper State
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isImportOpen, setIsImportOpen] = useState(false);
+  const [selectedImportProductId, setSelectedImportProductId] = useState<string>("");
   const [createStep, setCreateStep] = useState<1 | 2 | 3 | 4>(1);
   const [createdVariant, setCreatedVariant] = useState<{
     id: string;
@@ -182,7 +148,6 @@ export default function AdminVariantsPage() {
 
   // Reference queries
   const { data: productsData } = useProducts({ pageSize: 100 });
-  const { data: unitsData } = useUnits({ pageSize: 100 });
 
   // Reference datasets for the Bulk Variant Import modal (fetched lazily only while open).
   const { data: allProductsForImport, isLoading: isLoadingImportProducts } = useQuery({
@@ -217,37 +182,12 @@ export default function AdminVariantsPage() {
     },
   });
 
-  const { data: allUnitsForImport, isLoading: isLoadingImportUnits } = useQuery({
-    queryKey: ["admin", "units", "all-for-variant-import"],
-    enabled: isImportOpen,
-    staleTime: 60 * 1000,
-    queryFn: async () => {
-      const first = await getUnits({ page: 1, pageSize: 100 });
-      const list = [...(first.data ?? [])];
-      const totalPages = first.meta?.totalPages ?? 1;
-      for (let p = 2; p <= totalPages; p++) {
-        const res = await getUnits({ page: p, pageSize: 100 });
-        list.push(...(res.data ?? []));
-      }
-      return list;
-    },
-  });
-
-  const { data: allAttributesForImport, isLoading: isLoadingImportAttributes } = useQuery({
-    queryKey: ["admin", "attributes", "all-for-variant-import"],
-    enabled: isImportOpen,
-    staleTime: 60 * 1000,
-    queryFn: async () => {
-      const first = await getAdminAttributes({ page: 1, pageSize: 100 });
-      const list = [...(first.data ?? [])];
-      const totalPages = first.meta?.totalPages ?? 1;
-      for (let p = 2; p <= totalPages; p++) {
-        const res = await getAdminAttributes({ page: p, pageSize: 100 });
-        list.push(...(res.data ?? []));
-      }
-      return list;
-    },
-  });
+  const {
+    data: configuredProductAttributes,
+    isLoading: isLoadingImportProductAttributes,
+  } = useConfiguredAttributesForProduct(
+    isImportOpen && selectedImportProductId ? selectedImportProductId : null
+  );
 
   const createMutation = useCreateVariant();
   const updateMutation = useUpdateVariant();
@@ -263,7 +203,6 @@ export default function AdminVariantsPage() {
 
   const variants = data?.data ?? [];
   const products = productsData?.data ?? [];
-  const units = unitsData?.data ?? [];
 
   const importProducts = useMemo(
     () => (allProductsForImport ?? []).filter((p) => p.isActive !== false),
@@ -273,49 +212,196 @@ export default function AdminVariantsPage() {
     () => (allStylesForImport ?? []).filter((s) => s.isActive !== false),
     [allStylesForImport]
   );
-  const importUnits = useMemo(
-    () => (allUnitsForImport ?? unitsData?.data ?? []).filter((u) => u.isActive !== false),
-    [allUnitsForImport, unitsData?.data]
-  );
-  const importAttributes = useMemo(
-    () => (allAttributesForImport ?? []).filter((a) => a.isActive !== false),
-    [allAttributesForImport]
-  );
 
-  const importProductNames = useMemo(
-    () => [...importProducts].sort((a, b) => a.name.localeCompare(b.name)).map((p) => p.name),
+  const sortedImportProducts = useMemo(
+    () => [...importProducts].sort((a, b) => a.name.localeCompare(b.name)),
     [importProducts]
   );
-  const importStyleNames = useMemo(
-    () => [...importStyles].sort((a, b) => a.name.localeCompare(b.name)).map((s) => s.name),
+  const sortedImportStyles = useMemo(
+    () => [...importStyles].sort((a, b) => a.name.localeCompare(b.name)),
     [importStyles]
   );
-  const importUnitNames = useMemo(
-    () => [...importUnits].sort((a, b) => a.name.localeCompare(b.name)).map((u) => u.name),
-    [importUnits]
+
+  const selectedImportProduct = useMemo(
+    () => sortedImportProducts.find((p) => p.id === selectedImportProductId) ?? null,
+    [sortedImportProducts, selectedImportProductId]
   );
-  const importColorNames = useMemo(() => {
-    const names = importAttributes
-      .filter((a) => a.type === "color")
-      .flatMap((a) => a.values.filter((v) => v.isActive !== false).map((v) => v.value));
-    return Array.from(new Set(names)).sort((a, b) => a.localeCompare(b));
-  }, [importAttributes]);
-  const importSizeNames = useMemo(() => {
-    const sizeAttrs = importAttributes.filter(
-      (a) => a.type !== "color" && (/size/i.test(a.name) || /size/i.test(a.slug))
+  const selectedProductStyles = useMemo(
+    () =>
+      selectedImportProductId
+        ? sortedImportStyles.filter((s) => s.productId === selectedImportProductId)
+        : [],
+    [sortedImportStyles, selectedImportProductId]
+  );
+  const selectedProductStyleNames = useMemo(
+    () => selectedProductStyles.map((s) => s.name),
+    [selectedProductStyles]
+  );
+  const productLookupEntries = useMemo(
+    () =>
+      selectedImportProduct
+        ? [{ key: selectedImportProduct.name, value: selectedImportProduct.slug }]
+        : [],
+    [selectedImportProduct]
+  );
+  const styleLookupEntries = useMemo(
+    () => selectedProductStyles.map((s) => ({ key: s.name, value: s.slug })),
+    [selectedProductStyles]
+  );
+  const orderedImportAttributes = useMemo(() => {
+    if (!selectedImportProductId) return [];
+    const list = configuredProductAttributes ?? [];
+    const priority = (attr: (typeof list)[number]) => {
+      const name = attr.name.trim().toLowerCase();
+      const slug = attr.slug.trim().toLowerCase();
+      if (attr.type === "color" || name === "color" || name === "colour" || slug === "color") {
+        return 0;
+      }
+      if (name === "size" || slug === "size") return 1;
+      return 2;
+    };
+    return [...list].sort(
+      (a, b) =>
+        priority(a) - priority(b) ||
+        a.sortOrder - b.sortOrder ||
+        a.name.localeCompare(b.name)
     );
-    const pool = sizeAttrs.length > 0 ? sizeAttrs : importAttributes.filter((a) => a.type !== "color");
-    const names = pool.flatMap((a) => a.values.filter((v) => v.isActive !== false).map((v) => v.value));
-    return Array.from(new Set(names));
-  }, [importAttributes]);
-  const importOtherAttrOptions = useMemo(() => {
-    const others = importAttributes.filter(
-      (a) => a.type !== "color" && !/size/i.test(a.name) && !/size/i.test(a.slug)
+  }, [selectedImportProductId, configuredProductAttributes]);
+
+  const variantImportColumns = useMemo<ImportColumn[]>(() => {
+    const sampleStyle1 = selectedProductStyles[0];
+    const sampleStyle2 = selectedProductStyles[1] ?? selectedProductStyles[0];
+    const sampleProdName = selectedImportProduct?.name ?? "";
+    const sampleProdSlug = selectedImportProduct?.slug ?? "";
+
+    const activeValuesOf = (attr: (typeof orderedImportAttributes)[number]) =>
+      attr.values.filter((v) => v.isActive !== false).map((v) => v.value);
+
+    const firstColorAttr = orderedImportAttributes.find(
+      (a) => a.type === "color" || a.name.trim().toLowerCase() === "color"
     );
-    return others.flatMap((a) =>
-      a.values.filter((v) => v.isActive !== false).map((v) => `${a.name}: ${v.value}`)
-    );
-  }, [importAttributes]);
+    const firstColorVals = firstColorAttr ? activeValuesOf(firstColorAttr) : [];
+    const sampleColor1 = firstColorVals[0] ?? "BLACK";
+    const sampleColor2 = firstColorVals[1] ?? firstColorVals[0] ?? "WHITE";
+    const toCodePart = (raw: string) =>
+      raw
+        .trim()
+        .toUpperCase()
+        .replace(/[^A-Z0-9]+/g, "_")
+        .replace(/^_+|_+$/g, "");
+
+    const prodPrefix = sampleProdSlug ? `${sampleProdSlug.toUpperCase()}_` : "";
+    const sampleItemCode1 = `${prodPrefix}${toCodePart(sampleColor1) || "ITEM_1"}`;
+    const sampleItemCode2 = `${prodPrefix}${toCodePart(sampleColor2) || "ITEM_2"}`;
+
+    return [
+      {
+        key: "product",
+        header: "Product Name",
+        required: true,
+        info: "Pre-scoped to the selected Product above.",
+        options: sampleProdName ? [sampleProdName] : [],
+        samples: sampleProdName ? [sampleProdName, sampleProdName] : [],
+      },
+      {
+        key: "productCode",
+        header: "Product Code",
+        readOnlyLookup: {
+          sourceKey: "product",
+          entries: productLookupEntries,
+        },
+        info: "Auto-fills from Product Name (read-only).",
+        samples: sampleProdSlug ? [sampleProdSlug, sampleProdSlug] : [],
+      },
+      {
+        key: "style",
+        header: "Style",
+        required: true,
+        info: "Select an existing Style belonging to this Product.",
+        options: selectedProductStyleNames,
+        samples: sampleStyle1
+          ? [sampleStyle1.name, (sampleStyle2 ?? sampleStyle1).name]
+          : [],
+      },
+      {
+        key: "styleCode",
+        header: "Style Code",
+        readOnlyLookup: {
+          sourceKey: "style",
+          entries: styleLookupEntries,
+        },
+        info: "Auto-fills from Style (read-only).",
+        samples: sampleStyle1
+          ? [sampleStyle1.slug, (sampleStyle2 ?? sampleStyle1).slug]
+          : [],
+      },
+      ...orderedImportAttributes.map((attr): ImportColumn => {
+        const vals = activeValuesOf(attr);
+        const isRequired =
+          attr.isRequired || (attr.variationLevel === "SKU" && vals.length > 0);
+        return {
+          key: `attr_${attr.id}`,
+          header: attr.name,
+          required: isRequired,
+          info: `Select ${attr.name} from the dropdown${isRequired ? " (required for this product)" : ""}.`,
+          options: vals,
+          samples: [vals[0] ?? "", vals[1] ?? vals[0] ?? ""],
+        };
+      }),
+      {
+        key: "slug",
+        header: "Item Code",
+        required: true,
+        info: "Required unique item code (uppercase with underscores, max 255 characters).",
+        samples: [sampleItemCode1, sampleItemCode2],
+      },
+      {
+        key: "isFeatured",
+        header: "Featured Item",
+        info: "Yes or No (defaults to No).",
+        options: ["Yes", "No"],
+        samples: ["No", "Yes"],
+      },
+      {
+        key: "sku",
+        header: "SKU",
+        required: true,
+        info: "Required unique SKU code (max 100 characters).",
+        samples: ["SKU-SAMPLE-01", "SKU-SAMPLE-02"],
+      },
+      {
+        key: "defaultPrice",
+        header: "Price (₹)",
+        type: "number",
+        info: "Optional price (>= 0). Leave blank to use the Style's base price.",
+        samples: [
+          sampleStyle1?.basePrice ?? 1299,
+          sampleStyle2?.basePrice ?? 1799,
+        ],
+      },
+      {
+        key: "initialStock",
+        header: "Stock",
+        type: "number",
+        info: "Optional whole number >= 0 (defaults to 0).",
+        samples: [10, 10],
+      },
+      {
+        key: "activate",
+        header: "Active",
+        info: "Yes or No (defaults to Yes).",
+        options: ["Yes", "No"],
+        samples: ["Yes", "Yes"],
+      },
+    ];
+  }, [
+    selectedImportProduct,
+    selectedProductStyles,
+    selectedProductStyleNames,
+    productLookupEntries,
+    styleLookupEntries,
+    orderedImportAttributes,
+  ]);
 
   const totalItems = data?.meta?.total ?? variants.length;
   const totalPages =
@@ -782,7 +868,10 @@ export default function AdminVariantsPage() {
               <CanAct action="CREATE">
                 <Button
                   variant="outline"
-                  onClick={() => setIsImportOpen(true)}
+                  onClick={() => {
+                    setSelectedImportProductId(selectedProductFilter || "");
+                    setIsImportOpen(true);
+                  }}
                   className="h-11 rounded-xl px-5 text-sm font-semibold"
                 >
                   <Upload className="mr-2 h-4 w-4" />
@@ -958,121 +1047,97 @@ export default function AdminVariantsPage() {
       {/* IMPORT VARIANTS MODAL */}
       <ExcelImportDialog
         open={isImportOpen}
-        onClose={() => setIsImportOpen(false)}
+        onClose={() => {
+          setIsImportOpen(false);
+          setSelectedImportProductId("");
+        }}
         title="Variants"
-        sampleFileName="variants"
+        sampleFileName={
+          selectedImportProduct ? `variants-${selectedImportProduct.slug}` : "variants"
+        }
+        resetKey={selectedImportProductId}
         sampleLoading={
           isLoadingImportProducts ||
           isLoadingImportStyles ||
-          isLoadingImportUnits ||
-          isLoadingImportAttributes
+          (Boolean(selectedImportProductId) && isLoadingImportProductAttributes)
         }
-        columns={[
-          {
-            key: "product",
-            header: "Product Name",
-            required: true,
-            info: "Select an existing Product from the dropdown.",
-            options: importProductNames,
-            samples: [
-              importStyles[0]?.productName || importProductNames[0] || "Shirts",
-              importStyles[1]?.productName || importProductNames[0] || "Shirts",
-            ],
-          },
-          {
-            key: "style",
-            header: "Model (Style)",
-            required: true,
-            info: "Select an existing Model (Style) belonging to that Product (name or style code).",
-            options: importStyleNames,
-            samples: [
-              importStyles[0]?.name || "Formal Shirts",
-              importStyles[1]?.name || importStyles[0]?.name || "Casual Shirts",
-            ],
-          },
-          {
-            key: "colors",
-            header: "Colors",
-            info: "Pick from dropdown or enter comma-separated colors (e.g. Classic Black, Pure White). Leave blank if product has no color attribute.",
-            options: importColorNames,
-            dropdownStrict: false,
-            samples: [
-              importColorNames.slice(0, 2).join(", ") || "Classic Black, Pure White",
-              importColorNames[0] || "Classic Black",
-            ],
-          },
-          {
-            key: "sizes",
-            header: "Sizes",
-            info: "Pick from dropdown or enter comma-separated sizes (e.g. S, M, L, XL). Leave blank if not used.",
-            options: importSizeNames,
-            dropdownStrict: false,
-            samples: [
-              importSizeNames.slice(0, 3).join(", ") || "S, M, L",
-              importSizeNames.slice(0, 2).join(", ") || "M, L",
-            ],
-          },
-          {
-            key: "otherAttributes",
-            header: "Other Attributes",
-            info: "Optional other product attributes like Fit or Material (e.g. Fits: Regular Fit, Slim fit). Comma-separated.",
-            options: importOtherAttrOptions,
-            dropdownStrict: false,
-            samples: ["", ""],
-          },
-          {
-            key: "unit",
-            header: "Unit",
-            required: true,
-            info: "Select the Unit from the dropdown (e.g. Pieces, Medium, Gram).",
-            options: importUnitNames,
-            samples: [
-              importUnitNames[0] || "Pieces",
-              importUnitNames[0] || "Pieces",
-            ],
-          },
-          {
-            key: "unitValue",
-            header: "Pack Value",
-            type: "number",
-            info: "Optional pack quantity (> 0) for non-attributed pack items (e.g. 250 for 250g). Defaults to 1.",
-            samples: ["", ""],
-          },
-          {
-            key: "defaultPrice",
-            header: "Price Override (₹)",
-            type: "number",
-            info: "Optional price (>= 0). Leave blank to use the Model (Style)'s base price.",
-            samples: ["", ""],
-          },
-          {
-            key: "initialStock",
-            header: "Opening Stock",
-            type: "number",
-            info: "Optional whole number >= 0 (defaults to 0).",
-            samples: [0, 0],
-          },
-          {
-            key: "activate",
-            header: "Active",
-            info: "Yes or No (defaults to Yes).",
-            options: ["Yes", "No"],
-            samples: ["Yes", "Yes"],
-          },
-        ]}
-        hint="Product, Model (Style), Unit, and configured Attributes must already exist. Colors/Sizes support one value from the dropdown or multiple comma-separated values."
-        imageNotice="Color images cannot be sent in an Excel file. Open the Style or Variant afterwards to upload photos per color."
+        sampleDisabled={
+          !selectedImportProduct ||
+          isLoadingImportStyles ||
+          selectedProductStyles.length === 0
+        }
+        uploadDisabled={
+          !selectedImportProduct ||
+          isLoadingImportProductAttributes ||
+          selectedProductStyles.length === 0
+        }
+        beforeStepOne={
+          <div className="space-y-2 rounded-xl border border-[var(--color-neutral-200)] bg-[var(--color-neutral-50)]/60 p-4">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="text-sm">
+                <p className="font-medium text-[var(--color-neutral-900)]">
+                  Select Product <span className="text-[var(--color-error-600)]">*</span>
+                </p>
+                <p className="text-xs text-[var(--color-neutral-600)]">
+                  The Style dropdown and Attribute columns in the Excel will match only this product.
+                </p>
+              </div>
+              <div className="w-full sm:w-72">
+                <Select
+                  value={selectedImportProductId}
+                  onValueChange={(val) => setSelectedImportProductId(val)}
+                  placeholder={isLoadingImportProducts ? "Loading products…" : "Select product"}
+                  options={sortedImportProducts.map((p) => ({
+                    value: p.id,
+                    label: p.name,
+                  }))}
+                  searchable
+                  expandContainer
+                />
+              </div>
+            </div>
+            {selectedImportProduct && !isLoadingImportStyles && selectedProductStyles.length === 0 && (
+              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                No active Styles found for &ldquo;{selectedImportProduct.name}&rdquo;. Create a Style for this product first before importing variants.
+              </p>
+            )}
+            {selectedImportProduct && !isLoadingImportProductAttributes && orderedImportAttributes.length === 0 && (
+              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                No attributes are configured on &ldquo;{selectedImportProduct.name}&rdquo;. Configure its attributes (e.g. Color, Size) under Products first if needed.
+              </p>
+            )}
+          </div>
+        }
+        columns={variantImportColumns}
+        hint="Product Name, Style, and attribute values must already exist (pick from the Excel cell dropdowns). Product Code and Style Code auto-fill automatically and are locked from editing. Each row creates one SKU — use the same Item Code across rows that add multiple sizes to the same Color."
+        imageNotice="Variant images cannot be sent in an Excel file. Open the Style or Variant afterwards to upload photos per color."
         prepare={(row) => {
           const eq = (a: string, b: unknown) =>
             a.trim().toLowerCase() === String(b ?? "").trim().toLowerCase();
+
+          if (!selectedImportProduct) {
+            return { error: "Select a Product above before importing" };
+          }
 
           const productRaw = String(row.product ?? "").trim();
           if (!productRaw) return { error: "Product Name is required" };
           const matchedProduct = importProducts.find((p) => eq(p.name, productRaw));
           if (!matchedProduct) return { error: `Product "${productRaw}" not found` };
+          if (matchedProduct.id !== selectedImportProduct.id) {
+            return {
+              error: `Row product is "${matchedProduct.name}", but "${selectedImportProduct.name}" is selected above`,
+            };
+          }
+
+          const productCodeRaw = String(row.productCode ?? "").trim();
+          if (productCodeRaw && !eq(matchedProduct.slug, productCodeRaw)) {
+            return {
+              error: `Product Code "${productCodeRaw}" does not match "${matchedProduct.name}" (${matchedProduct.slug})`,
+            };
+          }
 
           const styleRaw = String(row.style ?? "").trim();
-          if (!styleRaw) return { error: "Model (Style) is required" };
+          if (!styleRaw) return { error: "Style is required" };
           const matchedStyle = importStyles.find(
             (s) =>
               s.productId === matchedProduct.id &&
@@ -1084,90 +1149,82 @@ export default function AdminVariantsPage() {
             );
             if (elsewhere) {
               return {
-                error: `Model "${styleRaw}" belongs to "${elsewhere.productName}", not "${matchedProduct.name}"`,
+                error: `Style "${styleRaw}" belongs to "${elsewhere.productName}", not "${matchedProduct.name}"`,
               };
             }
-            return { error: `Model "${styleRaw}" not found under "${matchedProduct.name}"` };
+            return { error: `Style "${styleRaw}" not found under "${matchedProduct.name}"` };
           }
 
-          const unitRaw = String(row.unit ?? "").trim();
-          if (!unitRaw) return { error: "Unit is required" };
-          const matchedUnit = importUnits.find(
-            (u) => eq(u.name, unitRaw) || eq(u.code, unitRaw)
-          );
-          if (!matchedUnit) return { error: `Unit "${unitRaw}" not found` };
-
-          const colors = splitImportList(row.colors);
-          const colorAttrs = importAttributes.filter((a) => a.type === "color");
-          if (colors.length > 0 && colorAttrs.length > 0) {
-            for (const c of colors) {
-              const colonIdx = c.indexOf(":");
-              const cVal = colonIdx > -1 ? c.slice(colonIdx + 1).trim() : c;
-              const exists = colorAttrs.some((a) =>
-                a.values.some((v) => v.isActive !== false && eq(v.value, cVal))
-              );
-              if (!exists) return { error: `Color "${c}" not found in Attributes` };
-            }
-          }
-
-          const sizes = splitImportList(row.sizes);
-          const nonColorAttrs = importAttributes.filter((a) => a.type !== "color");
-          if (sizes.length > 0 && nonColorAttrs.length > 0) {
-            for (const s of sizes) {
-              const colonIdx = s.indexOf(":");
-              const sVal = colonIdx > -1 ? s.slice(colonIdx + 1).trim() : s;
-              const exists = nonColorAttrs.some((a) =>
-                a.values.some((v) => v.isActive !== false && eq(v.value, sVal))
-              );
-              if (!exists) return { error: `Size "${s}" not found in Attributes` };
-            }
-          }
-
-          const otherAttributes = parseOtherAttributesCell(row.otherAttributes);
-          for (const token of otherAttributes) {
-            const scoped = token.attributeName
-              ? importAttributes.filter(
-                  (a) => eq(a.name, token.attributeName) || eq(a.slug, token.attributeName)
-                )
-              : importAttributes;
-            if (token.attributeName && scoped.length === 0) {
-              return { error: `Attribute "${token.attributeName}" not found` };
-            }
-            const exists = scoped.some((a) =>
-              a.values.some((v) => v.isActive !== false && eq(v.value, token.valueName))
+          const styleCodeRaw = String(row.styleCode ?? "").trim();
+          if (styleCodeRaw) {
+            const matchesStyleCode = selectedProductStyles.some(
+              (s) => eq(s.name, styleRaw) && eq(s.slug, styleCodeRaw)
             );
-            if (!exists) {
+            if (!matchesStyleCode && !eq(matchedStyle.slug, styleCodeRaw)) {
               return {
-                error: `Attribute value "${
-                  token.attributeName ? `${token.attributeName}: ${token.valueName}` : token.valueName
-                }" not found`,
+                error: `Style Code "${styleCodeRaw}" does not match "${matchedStyle.name}" (${matchedStyle.slug})`,
               };
             }
           }
 
-          let unitValue = 1;
-          if (row.unitValue !== undefined) {
-            const num = Number(row.unitValue);
-            if (!Number.isFinite(num) || num <= 0) {
-              return { error: "Pack Value must be greater than 0" };
+          const selectedAttributes: Array<{ attributeId: string; valueName: string }> = [];
+          for (const attr of orderedImportAttributes) {
+            const cellRaw = row[`attr_${attr.id}`];
+            const valText = cellRaw === undefined || cellRaw === null ? "" : String(cellRaw).trim();
+            const activeVals = attr.values.filter((v) => v.isActive !== false);
+            const isRequired =
+              attr.isRequired || (attr.variationLevel === "SKU" && activeVals.length > 0);
+            if (!valText) {
+              if (isRequired) {
+                return { error: `${attr.name} is required for "${matchedProduct.name}"` };
+              }
+              continue;
             }
-            unitValue = num;
+            if (valText.includes(",")) {
+              return {
+                error: `Select a single value for ${attr.name} per row (each row maps to one SKU)`,
+              };
+            }
+            const matchedVal = activeVals.find((v) => eq(v.value, valText));
+            if (!matchedVal) {
+              return { error: `"${valText}" not found in ${attr.name}` };
+            }
+            selectedAttributes.push({
+              attributeId: attr.id,
+              valueName: matchedVal.value,
+            });
+          }
+
+          const rawSlug = String(row.slug ?? "").trim();
+          if (!rawSlug) return { error: "Item Code is required" };
+          const slug = rawSlug.toUpperCase().replace(/\s+/g, "_");
+          if (slug.length > 255) {
+            return { error: "Item Code cannot exceed 255 characters" };
+          }
+
+          const isFeaturedRes = parseVariantImportBool(row.isFeatured, "Featured Item", false);
+          if ("error" in isFeaturedRes) return isFeaturedRes;
+
+          const sku = String(row.sku ?? "").trim();
+          if (!sku) return { error: "SKU is required" };
+          if (sku.length > 100) {
+            return { error: "SKU cannot exceed 100 characters" };
           }
 
           let defaultPrice: number | undefined;
-          if (row.defaultPrice !== undefined) {
+          if (row.defaultPrice !== undefined && String(row.defaultPrice).trim() !== "") {
             const num = Number(row.defaultPrice);
             if (!Number.isFinite(num) || num < 0) {
-              return { error: "Price Override must be a non-negative number" };
+              return { error: "Price must be a valid number >= 0" };
             }
             defaultPrice = num;
           }
 
           let initialStock = 0;
-          if (row.initialStock !== undefined) {
+          if (row.initialStock !== undefined && String(row.initialStock).trim() !== "") {
             const num = Number(row.initialStock);
             if (!Number.isFinite(num) || !Number.isInteger(num) || num < 0) {
-              return { error: "Opening Stock must be a non-negative whole number" };
+              return { error: "Stock must be a non-negative whole number" };
             }
             initialStock = num;
           }
@@ -1177,11 +1234,10 @@ export default function AdminVariantsPage() {
 
           return {
             styleUuid: matchedStyle.id,
-            colors,
-            sizes,
-            otherAttributes,
-            unitId: matchedUnit.id,
-            unitValue,
+            attributes: selectedAttributes,
+            slug,
+            isFeatured: isFeaturedRes.value,
+            sku,
             ...(defaultPrice !== undefined ? { defaultPrice } : {}),
             initialStock,
             activate: activateRes.value,
@@ -1209,9 +1265,9 @@ export default function AdminVariantsPage() {
         }
         description={
           createStep === 1
-            ? "Step 1 of 4: Basic details — name, description and dietary type"
+            ? "Step 1 of 4: Select product, style, variation attributes, and item code"
             : createStep === 2
-              ? "Step 2 of 4: Add the pack sizes (e.g. 250g, 500g) and price for each"
+              ? "Step 2 of 4: Add sizes / units, SKUs, and prices for this variant"
               : createStep === 3
                 ? "Step 3 of 4: Upload photos for this item"
                 : "Step 4 of 4: See how this item will look to customers"
@@ -1301,13 +1357,14 @@ export default function AdminVariantsPage() {
               try {
                 const res = await createMutation.mutateAsync({
                   productUuid: formData.productId!,
+                  styleUuid: formData.styleId || undefined,
                   data: payload,
                 });
 
                 if (res && res.data) {
                   setCreatedVariant({
                     id: res.data.id,
-                    productId: res.data.productId,
+                    productId: res.data.productId || formData.productId!,
                     name: res.data.variantName || formData.variantName || "Variant",
                     variantData: res.data,
                   });
@@ -1507,6 +1564,7 @@ export default function AdminVariantsPage() {
               <VariantForm
                 initialData={{
                   productId: selectedVariant.productId,
+                  styleId: selectedVariant.styleId,
                   variantName: selectedVariant.variantName,
                   slug: selectedVariant.slug || "",
                   priceAdjustment: selectedVariant.priceAdjustment ?? 0,

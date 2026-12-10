@@ -1389,6 +1389,7 @@ export default function AdminProductDetailsPage() {
       >
         {!newlyCreatedVariant ? (
           <VariantForm
+            initialData={selectedStyleUuid ? { styleId: selectedStyleUuid } : undefined}
             fixedProductId={canonicalProductId}
             fixedProductSlug={product.slug}
             categoryUuid={product.categoryId}
@@ -1399,7 +1400,7 @@ export default function AdminProductDetailsPage() {
               try {
                 const res = await createVariantMutation.mutateAsync({
                   productUuid: canonicalProductId,
-                  styleUuid: styles.length > 1 ? selectedStyleUuid || undefined : undefined,
+                  styleUuid: formData.styleId || selectedStyleUuid || undefined,
                   data: {
                     variantName: formData.variantName,
                     slug: formData.slug,
@@ -1508,6 +1509,7 @@ export default function AdminProductDetailsPage() {
             {editVariantTab === "details" ? (
               <VariantForm
                 initialData={{
+                  styleId: editingVariant.styleId,
                   variantName: editingVariant.variantName,
                   slug: editingVariant.slug || "",
                   priceAdjustment: editingVariant.priceAdjustment ?? 0,

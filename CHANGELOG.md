@@ -48,5 +48,14 @@ Date : 09-12-2026
 
    - Email Changes done
    - Changed the Admin Login Email
+
+##Version 1.0.6
+
+Date : 10-12-2026
+
+   - Bulk import options bug has been fixed
+   - changed the FAQ section image
+   - Home page Subscription bug also fixed  
+   - Added two whatsapp number and it should be handled via admin settings 
   
 

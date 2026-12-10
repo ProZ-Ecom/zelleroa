@@ -133,10 +133,7 @@ export const styleService = {
       throw ApiError.conflict(`An active style with slug '${data.slug}' already exists`);
     }
 
-    // Brand is assigned on the Style; leaving it blank stays null (never inherited from Product).
-    const brandId = data.brandId
-      ? await resolveActiveBrandId(data.brandId)
-      : null;
+    const brandId = await resolveActiveBrandId(data.brandId);
 
     const existingCount = await styleRepository.countActiveByProductId(product.id);
     const isDefault = data.isDefault ?? existingCount === 0;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, Download, FileSpreadsheet, Upload } from "lucide-react";
 import { readSheet } from "read-excel-file/browser";
 import writeExcelFile, { type Feature } from "write-excel-file/browser";
@@ -11,6 +11,20 @@ import { toast } from "@/components/ui/Toast";
 
 const MAX_ROWS = 500;
 const MAX_BYTES = 2 * 1024 * 1024;
+
+export interface ReadOnlyLookupConfig {
+  /** Key of another column in the same import sheet whose selected value drives the lookup. */
+  sourceKey: string;
+  /** Exact key -> value pairs written to the hidden _Options sheet for Excel VLOOKUP. */
+  entries: Array<{ key: string; value: string }>;
+}
+
+export interface EditableFormulaConfig {
+  /** Key of another column in the same import sheet used as input for the formula. */
+  sourceKey: string;
+  /** Builds the Excel formula string (without leading '=') given the source cell reference (e.g. "C2"). */
+  buildFormula: (sourceCellRef: string) => string;
+}
 
 export interface ImportColumn {
   /** Key used in the row object passed to `schema` / `prepare`. */
@@ -27,6 +41,10 @@ export interface ImportColumn {
   options?: string[];
   /** When false, Excel shows the dropdown list without blocking custom/comma-separated entries. Defaults to true. */
   dropdownStrict?: boolean;
+  /** Renders a locked, formula-driven read-only column in the generated Excel template. */
+  readOnlyLookup?: ReadOnlyLookupConfig;
+  /** Pre-fills an editable formula across rows 2..501 while keeping cells unlocked. */
+  editableFormula?: EditableFormulaConfig;
 }
 
 interface ExcelImportDialogProps {
@@ -53,6 +71,14 @@ interface ExcelImportDialogProps {
   imageNotice?: string;
   /** Disable sample download briefly while dropdown options are still loading. */
   sampleLoading?: boolean;
+  /** Optional UI rendered above Step 1 (e.g. a selector scoping sample & upload). */
+  beforeStepOne?: ReactNode;
+  /** Disable sample download until prerequisites (e.g. selecting a Product) are met. */
+  sampleDisabled?: boolean;
+  /** Disable file upload until prerequisites are met. */
+  uploadDisabled?: boolean;
+  /** Changing this value clears any previously loaded file and preview rows. */
+  resetKey?: string;
 }
 
 type RowStatus = "valid" | "invalid" | "created" | "failed";
@@ -94,22 +120,39 @@ const OPTIONS_SHEET_NAME = "_Options";
 
 const OPTIONS_NAME_PREFIX = "OptList_";
 
-function buildDropdownFeature(
-  dropdowns: Array<{ colIndex: number; count: number; strict?: boolean }>
-): Feature<File | Blob | ArrayBuffer> {
+function escapeXmlText(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+interface FormulaColumnCache {
+  colIndex: number;
+  cachedByRow: Map<number, string>;
+}
+
+interface SheetEnhanceConfig {
+  dropdowns: Array<{ colIndex: number; count: number; strict?: boolean }>;
+  readOnlyColIndices: number[];
+  formulaColumns: FormulaColumnCache[];
+  hasHiddenOptionsSheet: boolean;
+}
+
+function buildWorkbookFeature(config: SheetEnhanceConfig): Feature<File | Blob | ArrayBuffer> {
+  const { dropdowns, readOnlyColIndices, formulaColumns, hasHiddenOptionsSheet } = config;
+
   return {
     files: {
       transform: {
         "xl/workbook.xml": {
           transformElementAttributes(tagName, attributes, index) {
-            if (tagName === "sheet" && index === 1) {
+            if (hasHiddenOptionsSheet && tagName === "sheet" && index === 1) {
               return { ...attributes, state: "hidden" };
             }
             return attributes;
           },
           transform(xml) {
-            // [MS-XLSX] §2.2.2.3 forbids direct cross-sheet `!` references inside <dataValidation><formula1>;
-            // expose each hidden _Options column via a workbook-level <definedName> instead.
             const defs = dropdowns
               .map(({ count }, optIdx) => {
                 if (count <= 0) return "";
@@ -130,8 +173,28 @@ function buildDropdownFeature(
         },
         "xl/worksheets/sheet{id}.xml": {
           transform(xml, _sheetOptions, { sheetIndex }) {
-            if (sheetIndex !== 0 || dropdowns.length === 0) return xml;
-            const rules = dropdowns
+            if (sheetIndex !== 0) return xml;
+            let nextXml = xml;
+
+            // Inject cached <v> string values and t="str" for all formula columns (read-only & editable).
+            for (const fc of formulaColumns) {
+              const colLetter = toExcelCol(fc.colIndex);
+              const formulaCellRegex = new RegExp(
+                `<c r="${colLetter}(\\d+)"([^>]*)><f>([\\s\\S]*?)<\\/f><\\/c>`,
+                "g"
+              );
+              nextXml = nextXml.replace(
+                formulaCellRegex,
+                (_m, rowStr: string, attrs: string, formulaXml: string) => {
+                  const cached = fc.cachedByRow.get(Number(rowStr)) ?? "";
+                  const hasType = /\bt="/.test(attrs);
+                  const nextAttrs = hasType ? attrs : `${attrs} t="str"`;
+                  return `<c r="${colLetter}${rowStr}"${nextAttrs}><f>${formulaXml}</f><v>${escapeXmlText(cached)}</v></c>`;
+                }
+              );
+            }
+
+            const dropdownRules = dropdowns
               .map(({ colIndex, count, strict }, optIdx) => {
                 if (count <= 0) return "";
                 const targetCol = toExcelCol(colIndex);
@@ -141,13 +204,25 @@ function buildDropdownFeature(
                 return `<dataValidation type="list" allowBlank="1"${showErrAttr} sqref="${sqref}"><formula1>${OPTIONS_NAME_PREFIX}${optIdx}</formula1></dataValidation>`;
               })
               .filter(Boolean);
-            if (rules.length === 0) return xml;
-            const block = `<dataValidations count="${rules.length}">${rules.join("")}</dataValidations>`;
-            // ECMA-376 places <dataValidations> after <sheetData>/<conditionalFormatting> and before <pageMargins>/<pageSetup>/<drawing>.
-            return xml.replace(
-              /(<(?:pageMargins|pageSetup|drawing)\b|<\/worksheet>)/,
-              `${block}$1`
-            );
+
+            // Enforce read-only auto-filled columns via strict custom validation (without sheetProtection so users can freely delete/insert rows and columns).
+            const readOnlyRules = readOnlyColIndices.map((colIndex) => {
+              const targetCol = toExcelCol(colIndex);
+              const sqref = `${targetCol}2:${targetCol}${MAX_ROWS + 1}`;
+              return `<dataValidation type="custom" errorStyle="stop" allowBlank="0" showErrorMessage="1" errorTitle="Read-only Field" error="This field is auto-filled and cannot be edited manually." sqref="${sqref}"><formula1>FALSE</formula1></dataValidation>`;
+            });
+
+            const rules = [...dropdownRules, ...readOnlyRules];
+
+            if (rules.length > 0) {
+              const block = `<dataValidations count="${rules.length}">${rules.join("")}</dataValidations>`;
+              nextXml = nextXml.replace(
+                /(<(?:pageMargins|pageSetup|drawing)\b|<\/worksheet>)/,
+                `${block}$1`
+              );
+            }
+
+            return nextXml;
           },
         },
       },
@@ -168,18 +243,37 @@ export function ExcelImportDialog({
   hint,
   imageNotice,
   sampleLoading = false,
+  beforeStepOne,
+  sampleDisabled = false,
+  uploadDisabled = false,
+  resetKey,
 }: ExcelImportDialogProps) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const [fileName, setFileName] = useState("");
-  const [rows, setRows] = useState<PreviewRow[]>([]);
+  const [uploadSession, setUploadSession] = useState<{
+    key: string | undefined;
+    fileName: string;
+    rows: PreviewRow[];
+    finished: boolean;
+  }>({
+    key: resetKey,
+    fileName: "",
+    rows: [],
+    finished: false,
+  });
   const [importing, setImporting] = useState(false);
-  const [finished, setFinished] = useState(false);
+
+  const fileName = uploadSession.key === resetKey ? uploadSession.fileName : "";
+  const rows = uploadSession.key === resetKey ? uploadSession.rows : [];
+  const finished = uploadSession.key === resetKey ? uploadSession.finished : false;
 
   const reset = () => {
-    setFileName("");
-    setRows([]);
+    setUploadSession({
+      key: resetKey,
+      fileName: "",
+      rows: [],
+      finished: false,
+    });
     setImporting(false);
-    setFinished(false);
     if (inputRef.current) inputRef.current.value = "";
   };
 
@@ -190,17 +284,7 @@ export function ExcelImportDialog({
   };
 
   const downloadSample = async () => {
-    const sampleCount = Math.max(...columns.map((c) => c.samples.length));
-    const headerRow = columns.map((c) => ({
-      value: c.required ? `${c.header} *` : c.header,
-      fontWeight: "bold" as const,
-    }));
-    const body = Array.from({ length: sampleCount }, (_, i) =>
-      columns.map((c) => {
-        const v = c.samples[i];
-        return v === undefined ? null : { value: v };
-      })
-    );
+    const sampleCount = Math.max(0, ...columns.map((c) => c.samples.length));
 
     const dropdownColumns = columns
       .map((c, colIndex) => ({
@@ -213,27 +297,181 @@ export function ExcelImportDialog({
       }))
       .filter((entry) => entry.values.length > 0);
 
+    // Map any read-only formula lookup columns to hidden _Options lookup pairs placed after dropdown columns.
+    let nextLookupOptCol = dropdownColumns.length;
+    const lookupConfigs = columns
+      .map((c, colIndex) => {
+        if (!c.readOnlyLookup) return null;
+        const sourceColIndex = columns.findIndex(
+          (col) => col.key === c.readOnlyLookup?.sourceKey
+        );
+        if (sourceColIndex < 0) return null;
+        const entries = c.readOnlyLookup.entries.filter(
+          (e) => e.key.trim() !== ""
+        );
+        const optKeyCol = nextLookupOptCol;
+        const optValCol = nextLookupOptCol + 1;
+        nextLookupOptCol += 2;
+
+        const cachedByRow = new Map<number, string>();
+        for (let r = 0; r < sampleCount; r++) {
+          const sampleVal = c.samples[r];
+          if (sampleVal !== undefined && sampleVal !== null) {
+            cachedByRow.set(r + 2, String(sampleVal));
+          }
+        }
+
+        return {
+          colIndex,
+          header: c.header,
+          sourceColIndex,
+          optKeyCol,
+          optValCol,
+          entries,
+          cachedByRow,
+        };
+      })
+      .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+
+    const lookupByColIndex = new Map(lookupConfigs.map((cfg) => [cfg.colIndex, cfg]));
+
+    const editableFormulaConfigs = columns
+      .map((c, colIndex) => {
+        if (!c.editableFormula || lookupByColIndex.has(colIndex)) return null;
+        const sourceColIndex = columns.findIndex(
+          (col) => col.key === c.editableFormula?.sourceKey
+        );
+        if (sourceColIndex < 0) return null;
+
+        const cachedByRow = new Map<number, string>();
+        for (let r = 0; r < sampleCount; r++) {
+          const sampleVal = c.samples[r];
+          if (sampleVal !== undefined && sampleVal !== null) {
+            cachedByRow.set(r + 2, String(sampleVal));
+          }
+        }
+
+        return {
+          colIndex,
+          sourceColIndex,
+          buildFormula: c.editableFormula.buildFormula,
+          cachedByRow,
+        };
+      })
+      .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+
+    const editableFormulaByColIndex = new Map(
+      editableFormulaConfigs.map((cfg) => [cfg.colIndex, cfg])
+    );
+    const hasFormulas = lookupConfigs.length > 0 || editableFormulaConfigs.length > 0;
+
+    const headerRow = columns.map((c) => ({
+      value: c.required ? `${c.header} *` : c.header,
+      fontWeight: "bold" as const,
+    }));
+
+    const totalDataRows = hasFormulas ? MAX_ROWS : sampleCount;
+
+    const body = Array.from({ length: totalDataRows }, (_, i) => {
+      const excelRow = i + 2;
+      return columns.map((c, colIndex) => {
+        const lookup = lookupByColIndex.get(colIndex);
+        if (lookup) {
+          if (lookup.entries.length === 0) {
+            return null;
+          }
+          const srcCol = toExcelCol(lookup.sourceColIndex);
+          const keyCol = toExcelCol(lookup.optKeyCol);
+          const valCol = toExcelCol(lookup.optValCol);
+          const lastRow = lookup.entries.length + 1;
+          const formula = `IF(${srcCol}${excelRow}="","",IFERROR(VLOOKUP(${srcCol}${excelRow},'${OPTIONS_SHEET_NAME}'!$${keyCol}$2:$${valCol}$${lastRow},2,FALSE),""))`;
+          return {
+            type: "Formula" as const,
+            value: formula,
+          };
+        }
+        const editableFormula = editableFormulaByColIndex.get(colIndex);
+        if (editableFormula) {
+          const srcRef = `${toExcelCol(editableFormula.sourceColIndex)}${excelRow}`;
+          return {
+            type: "Formula" as const,
+            value: editableFormula.buildFormula(srcRef),
+          };
+        }
+        const v = i < sampleCount ? c.samples[i] : undefined;
+        return v === undefined ? null : { value: v };
+      });
+    });
+
     const mainSheetData = [headerRow, ...body];
-    if (dropdownColumns.length === 0) {
+    const hasOptionsSheet = dropdownColumns.length > 0 || lookupConfigs.length > 0;
+    const allFormulaColumns: FormulaColumnCache[] = [
+      ...lookupConfigs.map((l) => ({ colIndex: l.colIndex, cachedByRow: l.cachedByRow })),
+      ...editableFormulaConfigs.map((f) => ({ colIndex: f.colIndex, cachedByRow: f.cachedByRow })),
+    ];
+    if (!hasOptionsSheet && allFormulaColumns.length === 0) {
       await writeExcelFile(mainSheetData as never).toFile(`${sampleFileName}-sample.xlsx`);
       return;
     }
 
-    const maxOptions = Math.max(...dropdownColumns.map((d) => d.values.length));
-    const optionsHeader = dropdownColumns.map((d) => ({
-      value: d.header,
-      fontWeight: "bold" as const,
-    }));
-    const optionsBody = Array.from({ length: maxOptions }, (_, rowIdx) =>
-      dropdownColumns.map((d) => {
+    if (!hasOptionsSheet) {
+      const formulaOnlyFeature = buildWorkbookFeature({
+        dropdowns: [],
+        readOnlyColIndices: [],
+        formulaColumns: allFormulaColumns,
+        hasHiddenOptionsSheet: false,
+      });
+      await writeExcelFile(
+        [
+          {
+            sheet: toSafeSheetName(title),
+            data: mainSheetData as never,
+            columns: columns.map((c) => ({ width: Math.max(c.header.length + 6, 22) })),
+          },
+        ],
+        { features: [formulaOnlyFeature] }
+      ).toFile(`${sampleFileName}-sample.xlsx`);
+      return;
+    }
+
+    const maxOptions = Math.max(
+      0,
+      ...dropdownColumns.map((d) => d.values.length),
+      ...lookupConfigs.map((l) => l.entries.length)
+    );
+    const optionsHeader = [
+      ...dropdownColumns.map((d) => ({
+        value: d.header,
+        fontWeight: "bold" as const,
+      })),
+      ...lookupConfigs.flatMap((l) => [
+        { value: `${l.header} Key`, fontWeight: "bold" as const },
+        { value: l.header, fontWeight: "bold" as const },
+      ]),
+    ];
+    const optionsBody = Array.from({ length: maxOptions }, (_, rowIdx) => [
+      ...dropdownColumns.map((d) => {
         const v = d.values[rowIdx];
         return v === undefined ? null : { value: v };
-      })
-    );
+      }),
+      ...lookupConfigs.flatMap((l) => {
+        const entry = l.entries[rowIdx];
+        return entry
+          ? [{ value: entry.key }, { value: entry.value }]
+          : [null, null];
+      }),
+    ]);
 
-    const feature = buildDropdownFeature(
-      dropdownColumns.map((d) => ({ colIndex: d.colIndex, count: d.values.length, strict: d.strict }))
-    );
+    const feature = buildWorkbookFeature({
+      dropdowns: dropdownColumns.map((d) => ({
+        colIndex: d.colIndex,
+        count: d.values.length,
+        strict: d.strict,
+      })),
+      readOnlyColIndices: lookupConfigs.map((l) => l.colIndex),
+      formulaColumns: allFormulaColumns,
+      hasHiddenOptionsSheet: true,
+    });
 
     await writeExcelFile(
       [
@@ -307,8 +545,12 @@ export function ExcelImportDialog({
       return { line: i + 2, values, payload: result.data as Record<string, unknown>, status: "valid" };
     });
 
-    setFileName(file.name);
-    setRows(parsed);
+    setUploadSession({
+      key: resetKey,
+      fileName: file.name,
+      rows: parsed,
+      finished: false,
+    });
   };
 
   const validCount = rows.filter((r) => r.status === "valid").length;
@@ -327,10 +569,20 @@ export function ExcelImportDialog({
       } catch (err) {
         next[i] = { ...row, status: "failed", message: errorMessage(err) };
       }
-      setRows([...next]);
+      setUploadSession({
+        key: resetKey,
+        fileName,
+        rows: [...next],
+        finished: false,
+      });
     }
     setImporting(false);
-    setFinished(true);
+    setUploadSession({
+      key: resetKey,
+      fileName,
+      rows: [...next],
+      finished: true,
+    });
     const created = next.filter((r) => r.status === "created").length;
     if (created > 0) {
       toast.success("Import complete", `${created} ${title.toLowerCase()} added.`);
@@ -370,6 +622,8 @@ export function ExcelImportDialog({
           </div>
         )}
 
+        {beforeStepOne}
+
         <div className="flex flex-col gap-3 rounded-xl border border-dashed border-[var(--color-neutral-300)] p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="text-sm text-[var(--color-neutral-600)]">
             <p className="font-medium text-[var(--color-neutral-900)]">1. Download the sample file</p>
@@ -390,7 +644,7 @@ export function ExcelImportDialog({
           <Button
             variant="outline"
             onClick={downloadSample}
-            disabled={importing || sampleLoading}
+            disabled={importing || sampleLoading || sampleDisabled}
             className="shrink-0"
           >
             <Download className="mr-2 h-4 w-4" />
@@ -421,7 +675,7 @@ export function ExcelImportDialog({
               if (f) void handleFile(f);
             }}
           />
-          <Button variant="outline" onClick={() => inputRef.current?.click()} disabled={importing} className="shrink-0">
+          <Button variant="outline" onClick={() => inputRef.current?.click()} disabled={importing || uploadDisabled} className="shrink-0">
             <Upload className="mr-2 h-4 w-4" />
             {fileName ? "Choose another" : "Choose file"}
           </Button>

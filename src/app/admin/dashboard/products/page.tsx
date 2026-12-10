@@ -14,6 +14,8 @@ import { useCategories } from "@/features/categories/hooks";
 import { useBrands } from "@/features/brands/hooks";
 import { useHsnCodes } from "@/features/hsn-codes/hooks";
 import { getHsnCodes } from "@/features/hsn-codes/api/get-hsn-codes";
+import { getAdminAttributes } from "@/features/attributes/api/get-attributes";
+import type { VariationLevel } from "@/features/attributes/types";
 import { DataTable } from "@/components/admin/data-table/DataTable";
 import {
   AdminPageHeader,
@@ -116,6 +118,23 @@ export default function AdminProductsPage() {
     },
   });
 
+  // Fetch all active Attributes while Import modal is open for the multi-select Attributes dropdown
+  const { data: allAttributesForImport, isLoading: isLoadingImportAttributes } = useQuery({
+    queryKey: ["admin", "attributes", "all-for-product-import"],
+    enabled: isImportOpen,
+    staleTime: 60 * 1000,
+    queryFn: async () => {
+      const first = await getAdminAttributes({ page: 1, pageSize: 100 });
+      const list = [...(first.data ?? [])];
+      const totalPages = first.meta?.totalPages ?? 1;
+      for (let p = 2; p <= totalPages; p++) {
+        const res = await getAdminAttributes({ page: p, pageSize: 100 });
+        list.push(...(res.data ?? []));
+      }
+      return list;
+    },
+  });
+
   const createMutation = useCreateProduct();
   const updateMutation = useUpdateProduct();
   const deleteMutation = useDeleteProduct();
@@ -149,6 +168,19 @@ export default function AdminProductsPage() {
   const brands = brandsData?.data ?? [];
   const hsnCodes = hsnData?.data ?? [];
   const importHsnCodes = (allHsnForImport ?? hsnCodes).filter((h) => h.isActive !== false);
+  const importAttributes = useMemo(() => {
+    const active = (allAttributesForImport ?? []).filter((a) => a.isActive !== false);
+    const priority = (attr: (typeof active)[number]) => {
+      const name = attr.name.trim().toLowerCase();
+      const slug = attr.slug.trim().toLowerCase();
+      if (attr.type === "color" || name === "color" || name === "colour" || slug === "color") {
+        return 0;
+      }
+      if (name === "size" || slug === "size") return 1;
+      return 2;
+    };
+    return [...active].sort((a, b) => priority(a) - priority(b) || a.name.localeCompare(b.name));
+  }, [allAttributesForImport]);
 
   // Filter Options for category dropdown in toolbar
   const categoryFilterOptions = useMemo(() => {
@@ -441,7 +473,7 @@ export default function AdminProductsPage() {
         onClose={() => setIsImportOpen(false)}
         title="Products"
         sampleFileName="products"
-        sampleLoading={isLoadingCategories || isLoadingImportHsn}
+        sampleLoading={isLoadingCategories || isLoadingImportHsn || isLoadingImportAttributes}
         columns={[
           { key: "name", header: "Product Name", required: true, info: "Product name, max 200 characters.", samples: ["Cotton Kurti", "Silk Saree", "Kids T-Shirt"] },
           { key: "slug", header: "Product Code", required: true, info: "Your part of the code (e.g. KURTI_01). Capital letters, spaces become _. The category code is added in front automatically.", samples: ["KURTI_01", "SAREE_01", "TSHIRT_01"] },
@@ -477,9 +509,25 @@ export default function AdminProductsPage() {
             options: [...productGenderEnum.options],
             samples: ["women", "women", "kids"],
           },
+          ...importAttributes.map((attr) => {
+            const defaultLevelLabel = attr.type === "color" ? "Variant" : "SKU";
+            const isPrimaryDefault =
+              attr.type === "color" || attr.name.trim().toLowerCase() === "size";
+            return {
+              key: `attr_${attr.id}`,
+              header: attr.name,
+              info: `Select Yes (uses ${defaultLevelLabel}), Variant, SKU, or Info to attach ${attr.name} — or No / blank to skip.`,
+              options: ["Yes", "No", "Variant", "SKU", "Info"],
+              samples: [
+                isPrimaryDefault ? "Yes" : "No",
+                isPrimaryDefault ? "Yes" : "No",
+                isPrimaryDefault ? "Yes" : "No",
+              ],
+            };
+          }),
         ]}
-        hint="Category and HSN Code must already exist (pick from the Excel cell dropdowns)."
-        imageNotice="Product images cannot be sent in an Excel file. Imported products are created without one — open each product after the import and upload its images, along with its attributes."
+        hint="Category and HSN Code must already exist (pick from the Excel cell dropdowns). Under each attribute column (Color, Size, etc.), pick Yes (uses default Variant/SKU), Variant, SKU, or Info — or leave blank / No."
+        imageNotice="Product images cannot be sent in an Excel file. Imported products are created without one — open each product after the import to upload its images."
         prepare={(row) => {
           const find = <T,>(list: T[], key: (item: T) => string, value: unknown) =>
             list.find((item) => key(item).trim().toLowerCase() === String(value ?? "").trim().toLowerCase());
@@ -491,6 +539,40 @@ export default function AdminProductsPage() {
           const hsn = importHsnCodes.find((h) => h.code.trim().toLowerCase() === hsnRaw);
           if (!hsn) return { error: `HSN code "${row.hsn ?? ""}" not found` };
 
+          const parsedAttributes: Array<{ attributeId: string; variationLevel: VariationLevel }> = [];
+          for (const attr of importAttributes) {
+            const cellRaw = row[`attr_${attr.id}`];
+            const valText = cellRaw === undefined || cellRaw === null ? "" : String(cellRaw).trim();
+            if (!valText) continue;
+
+            const normalized = valText.toLowerCase();
+            if (normalized === "no" || normalized === "false" || normalized === "0") {
+              continue;
+            }
+            if (normalized === "yes" || normalized === "true" || normalized === "1") {
+              parsedAttributes.push({
+                attributeId: attr.id,
+                variationLevel: attr.type === "color" ? "VARIANT" : "SKU",
+              });
+              continue;
+            }
+            if (normalized === "variant") {
+              parsedAttributes.push({ attributeId: attr.id, variationLevel: "VARIANT" });
+              continue;
+            }
+            if (normalized === "sku") {
+              parsedAttributes.push({ attributeId: attr.id, variationLevel: "SKU" });
+              continue;
+            }
+            if (normalized === "info") {
+              parsedAttributes.push({ attributeId: attr.id, variationLevel: "INFO" });
+              continue;
+            }
+            return {
+              error: `Invalid value "${valText}" for "${attr.name}". Use Yes, No, Variant, SKU, or Info.`,
+            };
+          }
+
           const prefix = category.slug ? `${category.slug.toUpperCase()}_` : "";
           const suffix = String(row.slug ?? "").trim().toUpperCase().replace(/\s+/g, "_");
           return {
@@ -499,6 +581,7 @@ export default function AdminProductsPage() {
             categoryId: category.value,
             hsnCodeId: hsn.id,
             gender: typeof row.gender === "string" ? row.gender.toLowerCase().replace(/\s+/g, "_") : row.gender,
+            ...(parsedAttributes.length > 0 ? { attributes: parsedAttributes } : {}),
           };
         }}
         schema={createAdminProductSchema}

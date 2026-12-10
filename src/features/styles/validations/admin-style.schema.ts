@@ -1,6 +1,13 @@
 import { z } from "zod";
 
-// Brand lives on Styles only; blank / empty string means unbranded (null in DB).
+const requiredBrandUuid = z.preprocess(
+  (val) => (typeof val === "string" ? val.trim() : val),
+  z
+    .string({ message: "Brand is required" })
+    .min(1, "Brand is required")
+    .uuid("Invalid Brand UUID format")
+);
+
 const optionalBrandUuid = z.preprocess(
   (val) => {
     if (val === null || val === undefined) return undefined;
@@ -24,8 +31,7 @@ const newArrivalUntil = z
 
 export const createAdminStyleSchema = z
   .object({
-    // Optional: leaving Brand blank stores null (does not fall back to Product brand).
-    brandId: optionalBrandUuid,
+    brandId: requiredBrandUuid,
     name: z
       .string({ message: "Style name is required" })
       .trim()

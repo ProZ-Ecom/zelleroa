@@ -150,9 +150,17 @@ export default function AdminStylesPage() {
     () => (allBrandsForImport ?? brandsData?.data ?? []).filter((b) => b.isActive !== false),
     [allBrandsForImport, brandsData?.data]
   );
-  const importProductNames = useMemo(
-    () => [...importProducts].sort((a, b) => a.name.localeCompare(b.name)).map((p) => p.name),
+  const sortedImportProducts = useMemo(
+    () => [...importProducts].sort((a, b) => a.name.localeCompare(b.name)),
     [importProducts]
+  );
+  const importProductNames = useMemo(
+    () => sortedImportProducts.map((p) => p.name),
+    [sortedImportProducts]
+  );
+  const productLookupEntries = useMemo(
+    () => sortedImportProducts.map((p) => ({ key: p.name, value: p.slug })),
+    [sortedImportProducts]
   );
   const importBrandNames = useMemo(
     () => [...importBrands].sort((a, b) => a.name.localeCompare(b.name)).map((b) => b.name),
@@ -531,8 +539,21 @@ export default function AdminStylesPage() {
             info: "Select an existing Product from the dropdown.",
             options: importProductNames,
             samples: [
-              importProductNames[0] ?? "Shirts",
-              importProductNames[1] ?? importProductNames[0] ?? "Jeans",
+              sortedImportProducts[0]?.name ?? "Shirts",
+              sortedImportProducts[1]?.name ?? sortedImportProducts[0]?.name ?? "Jeans",
+            ],
+          },
+          {
+            key: "productCode",
+            header: "Product Code",
+            readOnlyLookup: {
+              sourceKey: "product",
+              entries: productLookupEntries,
+            },
+            info: "Auto-filled from Product Name (read-only; cannot edit or select manually).",
+            samples: [
+              sortedImportProducts[0]?.slug ?? "",
+              sortedImportProducts[1]?.slug ?? sortedImportProducts[0]?.slug ?? "",
             ],
           },
           {
@@ -553,7 +574,8 @@ export default function AdminStylesPage() {
           {
             key: "slug",
             header: "Style Code",
-            info: "Lowercase letters, numbers, and hyphens. Generated from Style Name if blank.",
+            required: true,
+            info: "Required unique code (lowercase letters, numbers, and hyphens).",
             samples: ["classic-formal-shirt", "slim-fit-stretch-jeans"],
           },
           {
@@ -565,9 +587,13 @@ export default function AdminStylesPage() {
           {
             key: "brand",
             header: "Brand Name",
-            info: "Optional brand for this Style. Leave blank for no brand.",
+            required: true,
+            info: "Select an existing active Brand from the dropdown.",
             options: importBrandNames,
-            samples: ["", ""],
+            samples: [
+              importBrandNames[0] ?? "Zellora",
+              importBrandNames[1] ?? importBrandNames[0] ?? "Zellora",
+            ],
           },
           {
             key: "shortDescription",
@@ -585,18 +611,21 @@ export default function AdminStylesPage() {
             key: "isFeatured",
             header: "Featured",
             info: "Yes or No (defaults to No).",
+            options: ["Yes", "No"],
             samples: ["No", "Yes"],
           },
           {
             key: "isDefault",
             header: "Default",
             info: "Yes or No (defaults to No).",
+            options: ["Yes", "No"],
             samples: ["No", "No"],
           },
           {
             key: "isNewArrival",
             header: "New Arrival",
             info: "Yes or No (defaults to No).",
+            options: ["Yes", "No"],
             samples: ["No", "Yes"],
           },
           {
@@ -609,10 +638,11 @@ export default function AdminStylesPage() {
             key: "isActive",
             header: "Active",
             info: "Yes or No (defaults to Yes).",
+            options: ["Yes", "No"],
             samples: ["Yes", "Yes"],
           },
         ]}
-        hint="Product (and optional Brand) must already exist (pick from the Excel cell dropdowns). Leave Brand Name blank for no brand. Style Code auto-fills from Style Name if left blank."
+        hint="Product Name and Brand Name must already exist (pick from the Excel cell dropdowns). Product Code fills automatically from Product Name (read-only). Style Code is required and must be unique."
         imageNotice="Style images and color/size variants cannot be sent in an Excel file. After importing, open each Style to upload its images and generate colors/sizes."
         prepare={(row) => {
           const findByName = <T,>(list: T[], getName: (item: T) => string, raw: unknown) =>
@@ -625,12 +655,21 @@ export default function AdminStylesPage() {
           const matchedProduct = findByName(importProducts, (p) => p.name, productNameRaw);
           if (!matchedProduct) return { error: `Product "${productNameRaw}" not found` };
 
-          let brandId: string | undefined;
-          if (row.brand !== undefined && String(row.brand).trim() !== "") {
-            const matchedBrand = findByName(importBrands, (b) => b.name, row.brand);
-            if (!matchedBrand) return { error: `Brand "${String(row.brand)}" not found` };
-            brandId = matchedBrand.uuid || String(matchedBrand.id);
+          const productCodeRaw = String(row.productCode ?? "").trim();
+          if (
+            productCodeRaw &&
+            productCodeRaw.toLowerCase() !== matchedProduct.slug.trim().toLowerCase()
+          ) {
+            return {
+              error: `Product Code "${productCodeRaw}" does not match "${matchedProduct.name}" (${matchedProduct.slug})`,
+            };
           }
+
+          const brandNameRaw = String(row.brand ?? "").trim();
+          if (!brandNameRaw) return { error: "Brand Name is required" };
+          const matchedBrand = findByName(importBrands, (b) => b.name, brandNameRaw);
+          if (!matchedBrand) return { error: `Brand "${brandNameRaw}" not found` };
+          const brandId = matchedBrand.uuid || String(matchedBrand.id);
 
           const isFeaturedRes = parseImportBoolean(row.isFeatured, "Featured", false);
           if ("error" in isFeaturedRes) return isFeaturedRes;
@@ -642,7 +681,10 @@ export default function AdminStylesPage() {
           if ("error" in isActiveRes) return isActiveRes;
 
           const name = String(row.name ?? "").trim();
-          const slug = toStyleSlug(row.slug !== undefined ? String(row.slug) : name);
+          const rawSlug = String(row.slug ?? "").trim();
+          if (!rawSlug) return { error: "Style Code is required" };
+          const slug = toStyleSlug(rawSlug);
+          if (!slug) return { error: "Style Code must contain letters or numbers" };
           const newArrivalUntil = isNewArrivalRes.value
             ? (row.newArrivalUntil !== undefined && String(row.newArrivalUntil).trim() !== ""
                 ? String(row.newArrivalUntil).trim()
@@ -651,7 +693,7 @@ export default function AdminStylesPage() {
 
           return {
             productUuid: matchedProduct.id,
-            ...(brandId ? { brandId } : {}),
+            brandId,
             name,
             slug,
             sku: row.sku !== undefined && String(row.sku).trim() !== "" ? String(row.sku).trim() : null,

@@ -3,6 +3,7 @@ export interface SocialLinks {
   instagram?: string | null;
   youtube?: string | null;
   whatsapp?: string | null;
+  whatsappSecondary?: string | null;
   twitter?: string | null;
 }
 
@@ -12,6 +13,7 @@ export interface CompanyResponse {
   logo: string | null;
   email: string | null;
   phone: string | null;
+  secondaryPhone?: string | null;
   address: string | null;
   city: string | null;
   state: string | null;
@@ -33,6 +35,7 @@ export interface UpdateCompanyInput {
   logo?: string | null;
   email?: string | null;
   phone?: string | null;
+  secondaryPhone?: string | null;
   address?: string | null;
   city?: string | null;
   state?: string | null;

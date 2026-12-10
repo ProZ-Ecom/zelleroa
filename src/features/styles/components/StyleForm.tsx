@@ -42,11 +42,11 @@ function StyleForm({
     <ItemEntityForm
       initialData={initialData}
       brandOptions={brandOptions}
-      brandRequired={false}
+      brandRequired={true}
       brandDescription={
         !isLoadingBrands && brandOptions.length === 0
-          ? "No active brands yet - add one on the Brands page first."
-          : "Optional brand for this Style. Leave blank for no brand."
+          ? "No active brands yet - add one on the Brands page or click + Add brand."
+          : "Required brand for this Style."
       }
       isEditing={isEditing}
       isLoading={isLoading}

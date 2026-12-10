@@ -1,10 +1,6 @@
 import * as React from "react";
 import { Calendar, Mail, ShieldCheck, LucideIcon } from "lucide-react";
-import {
-  ORDER_CARE_EMAIL,
-  POLICY_CONTACT_INFO,
-  buildOrderCareMailto,
-} from "@/constants/storefront";
+import { ORDER_CARE_EMAIL, buildOrderCareMailto } from "@/constants/storefront";
 
 export interface PolicyLayoutProps {
   title: string;
@@ -86,53 +82,6 @@ export function PolicyOrderCareCallout({
   );
 }
 
-export interface PolicyContactCardProps {
-  companyName?: string;
-  email?: string;
-  phones?: readonly string[];
-  children?: React.ReactNode;
-}
-
-/** Shared legal/policy contact box with clickable email and phone links. */
-export function PolicyContactCard({
-  companyName = POLICY_CONTACT_INFO.companyName,
-  email = POLICY_CONTACT_INFO.email,
-  phones = POLICY_CONTACT_INFO.phones,
-  children,
-}: PolicyContactCardProps) {
-  return (
-    <div className="rounded-xl border border-[var(--theme-border,#EBE0D0)] bg-[var(--theme-surface-alt,#FCF7EE)] p-5 mt-4 space-y-2">
-      <p className="font-semibold text-neutral-900">{companyName}</p>
-      <p className="text-sm text-neutral-700">
-        <strong>Email:</strong>{" "}
-        <a
-          href={`mailto:${email}`}
-          className="font-medium text-[var(--theme-primary,#5C1512)] hover:underline break-all"
-        >
-          {email}
-        </a>
-      </p>
-      <p className="text-sm text-neutral-700">
-        <strong>Phone:</strong>{" "}
-        {phones.map((phone, idx) => {
-          const digits = phone.replace(/\D/g, "");
-          const telHref = digits.length === 10 ? `tel:+91${digits}` : `tel:${digits}`;
-          return (
-            <React.Fragment key={phone}>
-              {idx > 0 && <span className="text-neutral-500">, </span>}
-              <a
-                href={telHref}
-                className="font-medium text-[var(--theme-primary,#5C1512)] hover:underline whitespace-nowrap"
-              >
-                {phone}
-              </a>
-            </React.Fragment>
-          );
-        })}
-      </p>
-      {children}
-    </div>
-  );
-}
+export { PolicyContactCard, type PolicyContactCardProps } from "./PolicyContactCard";
 
 export default PolicyLayout;
