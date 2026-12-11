@@ -75,9 +75,12 @@ function AttributeForm({
 
   const handleAddValue = () => {
     const v = valueDraft.trim();
-    if (!v) return;
+    if (!v) {
+      setValuesError(isColor ? "Please enter a color name" : "Please enter a value name");
+      return;
+    }
     if (pendingValues.some((existing) => existing.value.toLowerCase() === v.toLowerCase())) {
-      setValueDraft("");
+      setValuesError(`"${v}" is already added`);
       return;
     }
     setPendingValues((prev) => [
@@ -149,7 +152,10 @@ function AttributeForm({
               <input
                 type="text"
                 value={valueDraft}
-                onChange={(e) => setValueDraft(e.target.value)}
+                onChange={(e) => {
+                  setValueDraft(e.target.value);
+                  if (valuesError) setValuesError(null);
+                }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") {
                     e.preventDefault();
@@ -157,7 +163,11 @@ function AttributeForm({
                   }
                 }}
                 placeholder={isColor ? "e.g. Navy Blue" : "e.g. Cotton"}
-                className="flex-1 min-w-0 rounded-lg border border-neutral-200 px-3 py-2 text-sm outline-none focus:border-secondary-600 focus:ring-2 focus:ring-secondary-600/20"
+                className={`flex-1 min-w-0 rounded-lg border px-3 py-2 text-sm outline-none ${
+                  valuesError
+                    ? "border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20"
+                    : "border-neutral-200 focus:border-secondary-600 focus:ring-2 focus:ring-secondary-600/20"
+                }`}
               />
               {isColor && (
                 <>

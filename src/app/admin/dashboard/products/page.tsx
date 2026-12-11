@@ -208,6 +208,11 @@ export default function AdminProductsPage() {
       }));
   }, [categories]);
 
+  const categoryLookupEntries = useMemo(
+    () => categoryOptions.map((c) => ({ key: c.label, value: c.slug })),
+    [categoryOptions]
+  );
+
   const brandOptions = useMemo(() => {
     return brands.map((b: any) => ({
       value: b.uuid || String(b.id),
@@ -490,6 +495,20 @@ export default function AdminProductsPage() {
             ],
           },
           {
+            key: "categoryCode",
+            header: "Category Code",
+            readOnlyLookup: {
+              sourceKey: "category",
+              entries: categoryLookupEntries,
+            },
+            info: "Auto-fills from Category Name (read-only).",
+            samples: [
+              categoryOptions[0]?.slug ?? "",
+              categoryOptions[1]?.slug ?? categoryOptions[0]?.slug ?? "",
+              categoryOptions[2]?.slug ?? categoryOptions[0]?.slug ?? "",
+            ],
+          },
+          {
             key: "hsn",
             header: "HSN Code",
             required: true,
@@ -526,7 +545,7 @@ export default function AdminProductsPage() {
             };
           }),
         ]}
-        hint="Category and HSN Code must already exist (pick from the Excel cell dropdowns). Under each attribute column (Color, Size, etc.), pick Yes (uses default Variant/SKU), Variant, SKU, or Info — or leave blank / No."
+        hint="Category and HSN Code must already exist (pick from the Excel cell dropdowns). Category Code auto-fills from Category Name and is locked from editing. Under each attribute column (Color, Size, etc.), pick Yes (uses default Variant/SKU), Variant, SKU, or Info — or leave blank / No."
         imageNotice="Product images cannot be sent in an Excel file. Imported products are created without one — open each product after the import to upload its images."
         prepare={(row) => {
           const find = <T,>(list: T[], key: (item: T) => string, value: unknown) =>
@@ -534,6 +553,16 @@ export default function AdminProductsPage() {
 
           const category = find(categoryOptions, (c) => c.label, row.category);
           if (!category) return { error: `Category "${row.category ?? ""}" not found` };
+
+          const categoryCodeRaw = String(row.categoryCode ?? "").trim();
+          if (
+            categoryCodeRaw &&
+            categoryCodeRaw.toLowerCase() !== category.slug.trim().toLowerCase()
+          ) {
+            return {
+              error: `Category Code "${categoryCodeRaw}" does not match "${category.label}" (${category.slug})`,
+            };
+          }
 
           const hsnRaw = String(row.hsn ?? "").trim().toLowerCase();
           const hsn = importHsnCodes.find((h) => h.code.trim().toLowerCase() === hsnRaw);

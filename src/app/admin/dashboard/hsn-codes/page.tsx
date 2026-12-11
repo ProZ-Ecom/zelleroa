@@ -49,13 +49,15 @@ export default function AdminHsnCodesPage() {
   search: search || undefined,
 });
 
-  const { data: gstData } = useGstRates({ pageSize: 100 });
+  const { data: gstData, isLoading: isLoadingGstRates } = useGstRates({ pageSize: 100 });
 
   const createMutation = useCreateHsnCode();
   const updateMutation = useUpdateHsnCode();
   const deleteMutation = useDeleteHsnCode();
 
   const hsnCodes = data?.data ?? [];
+  const activeGstRates = (gstData?.data ?? []).filter((g) => g.isActive !== false);
+  const importGstNames = activeGstRates.map((g) => g.name);
 
   const gstMap = new Map(
     (gstData?.data ?? []).map((gst) => [gst.id, gst])
@@ -227,11 +229,24 @@ export default function AdminHsnCodesPage() {
         onClose={() => setIsImportOpen(false)}
         title="HSN Codes"
         sampleFileName="hsn-codes"
+        sampleLoading={isLoadingGstRates}
         columns={[
           { key: "code", header: "HSN Code", required: true, samples: ["1006", "6109", "3304"] },
           { key: "description", header: "Description", samples: ["Rice", "T-shirts, knitted", "Beauty or make-up preparations"] },
-          { key: "gstRateName", header: "GST Rate Name", info: "Must match an existing GST rate name exactly (see GST Rates page).", required: true, samples: ["GST 5%", "GST 12%", "GST 18%"] },
+          {
+            key: "gstRateName",
+            header: "GST Rate Name",
+            info: "Select an existing GST rate from the dropdown.",
+            required: true,
+            options: importGstNames,
+            samples: [
+              importGstNames[0] ?? "GST 5%",
+              importGstNames[1] ?? importGstNames[0] ?? "GST 12%",
+              importGstNames[2] ?? importGstNames[0] ?? "GST 18%",
+            ],
+          },
         ]}
+        hint="GST Rate Name must already exist (pick from the Excel cell dropdown)."
         prepare={(row) => {
           const name = String(row.gstRateName ?? "").trim().toLowerCase();
           const gst = gstData?.data.find((g) => g.name.trim().toLowerCase() === name);

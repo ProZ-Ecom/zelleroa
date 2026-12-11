@@ -1,0 +1,23 @@
+CREATE TABLE `newsletter_campaigns` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `uuid` VARCHAR(36) NOT NULL,
+  `type` VARCHAR(20) NOT NULL,
+  `subject` VARCHAR(200) NOT NULL,
+  `headline` VARCHAR(200) NOT NULL,
+  `message` TEXT NOT NULL,
+  `cta_label` VARCHAR(80) NULL,
+  `cta_url` VARCHAR(500) NULL,
+  `reference_payload` JSON NULL,
+  `recipient_count` INT NOT NULL DEFAULT 0,
+  `sent_count` INT NOT NULL DEFAULT 0,
+  `failed_count` INT NOT NULL DEFAULT 0,
+  `status` VARCHAR(20) NOT NULL DEFAULT 'SENT',
+  `sent_by` BIGINT UNSIGNED NULL,
+  `sent_at` TIMESTAMP(0) NOT NULL DEFAULT CURRENT_TIMESTAMP(0),
+  `created_at` TIMESTAMP(0) NOT NULL DEFAULT CURRENT_TIMESTAMP(0),
+  PRIMARY KEY (`id`),
+  UNIQUE INDEX `uq_newsletter_campaigns_uuid`(`uuid`),
+  INDEX `fk_newsletter_campaigns_sent_by`(`sent_by`),
+  INDEX `idx_newsletter_campaigns_sent_at`(`sent_at`),
+  CONSTRAINT `fk_newsletter_campaigns_sent_by` FOREIGN KEY (`sent_by`) REFERENCES `users`(`id`) ON DELETE SET NULL ON UPDATE NO ACTION
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;

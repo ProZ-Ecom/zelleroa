@@ -143,6 +143,7 @@ const sidebarItems: SidebarItem[] = [
       { label: "Coupons", href: "/admin/dashboard/coupons", icon: Tag },
       { label: "Offers", href: "/admin/dashboard/offers", icon: Star },
       { label: "Banners", href: "/admin/dashboard/banners", icon: ImageIcon },
+      { label: "Newsletter", href: "/admin/dashboard/newsletter", icon: Mail },
     ],
   },
   {

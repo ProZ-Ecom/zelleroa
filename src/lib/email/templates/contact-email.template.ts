@@ -19,26 +19,34 @@ export function getContactAcknowledgementEmailTemplate(params: {
       <head>
         <meta charset="utf-8">
         <style>
-          body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f9fafb; margin: 0; padding: 20px; color: #1f2937; }
-          .container { max-width: 550px; margin: 0 auto; background: #ffffff; border-radius: 12px; padding: 32px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); }
-          .logo { font-size: 24px; font-weight: bold; color: #dc2626; margin-bottom: 24px; text-align: center; }
-          .message-box { background-color: #f3f4f6; border-radius: 8px; padding: 20px; margin: 24px 0; border-left: 4px solid #dc2626; }
-          .footer { margin-top: 32px; border-top: 1px solid #e5e7eb; padding-top: 16px; font-size: 12px; color: #9ca3af; text-align: center; }
+          body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f9f6f0; margin: 0; padding: 20px; color: #1f2937; }
+          .container { max-width: 550px; margin: 0 auto; background: #ffffff; border-radius: 12px; overflow: hidden; border: 1px solid #ebe0d0; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.08); }
+          .header { background-color: #1C1917; color: #D4AF37; padding: 24px 28px; text-align: center; }
+          .logo { font-size: 22px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #D4AF37; margin: 0; }
+          .subtitle { margin: 6px 0 0 0; font-size: 12px; color: #e5c96b; letter-spacing: 0.04em; }
+          .content { padding: 28px 32px; }
+          .message-box { background-color: #f8fafc; border-radius: 8px; padding: 20px; margin: 24px 0; border: 1px solid #e2e8f0; border-left: 4px solid #1C1917; }
+          .footer { border-top: 1px solid #f0e6d6; padding: 16px 28px; font-size: 12px; color: #9ca3af; text-align: center; }
         </style>
       </head>
       <body>
         <div class="container">
-          <div class="logo">Zellora</div>
-          <h2>Thank You for Reaching Out!</h2>
-          <p>Hi <strong>${name}</strong>,</p>
-          <div class="message-box">
-            <p style="margin: 0; font-size: 15px; color: #374151;">
-              Thank you for contacting us. We have received your message and our team will get back to you as soon as possible.
+          <div class="header">
+            <h1 class="logo">Zellora</h1>
+            <p class="subtitle">Customer Support</p>
+          </div>
+          <div class="content">
+            <h2 style="margin: 0 0 12px 0; color: #18181b;">Thank You for Reaching Out!</h2>
+            <p>Hi <strong>${name}</strong>,</p>
+            <div class="message-box">
+              <p style="margin: 0; font-size: 15px; color: #374151;">
+                Thank you for contacting us. We have received your message and our team will get back to you as soon as possible.
+              </p>
+            </div>
+            <p style="color: #6b7280; font-size: 14px; margin-bottom: 0;">
+              If your inquiry is urgent, please feel free to reach us via our official support channels.
             </p>
           </div>
-          <p style="color: #6b7280; font-size: 14px;">
-            If your inquiry is urgent, please feel free to reach us via our official support channels.
-          </p>
           <div class="footer">&copy; ${new Date().getFullYear()} Zellora. All rights reserved.</div>
         </div>
       </body>
@@ -70,19 +78,27 @@ export function getContactReplyEmailTemplate(params: {
       <head>
         <meta charset="utf-8">
         <style>
-          body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f9fafb; margin: 0; padding: 20px; color: #1f2937; }
-          .container { max-width: 550px; margin: 0 auto; background: #ffffff; border-radius: 12px; padding: 32px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); }
-          .logo { font-size: 24px; font-weight: bold; color: #dc2626; margin-bottom: 24px; text-align: center; }
-          .reply-box { background-color: #f8fafc; border-radius: 8px; padding: 20px; margin: 24px 0; border: 1px solid #e2e8f0; font-size: 15px; line-height: 1.6; color: #1e293b; white-space: pre-wrap; }
-          .footer { margin-top: 32px; border-top: 1px solid #e5e7eb; padding-top: 16px; font-size: 12px; color: #9ca3af; text-align: center; }
+          body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f9f6f0; margin: 0; padding: 20px; color: #1f2937; }
+          .container { max-width: 550px; margin: 0 auto; background: #ffffff; border-radius: 12px; overflow: hidden; border: 1px solid #ebe0d0; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.08); }
+          .header { background-color: #1C1917; color: #D4AF37; padding: 24px 28px; text-align: center; }
+          .logo { font-size: 22px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #D4AF37; margin: 0; }
+          .subtitle { margin: 6px 0 0 0; font-size: 12px; color: #e5c96b; letter-spacing: 0.04em; }
+          .content { padding: 28px 32px; }
+          .reply-box { background-color: #f8fafc; border-radius: 8px; padding: 20px; margin: 20px 0; border: 1px solid #e2e8f0; font-size: 15px; line-height: 1.6; color: #1e293b; white-space: pre-wrap; }
+          .footer { border-top: 1px solid #f0e6d6; padding: 16px 28px; font-size: 12px; color: #9ca3af; text-align: center; }
         </style>
       </head>
       <body>
         <div class="container">
-          <div class="logo">Zellora</div>
-          <p>Hi <strong>${name}</strong>,</p>
-          <div class="reply-box">${replyMessage.replace(/\n/g, "<br>")}</div>
-          <p style="margin-top: 24px;">Regards,<br><strong>Zellora Team</strong></p>
+          <div class="header">
+            <h1 class="logo">Zellora</h1>
+            <p class="subtitle">Customer Support</p>
+          </div>
+          <div class="content">
+            <p style="margin-top: 0;">Hi <strong>${name}</strong>,</p>
+            <div class="reply-box">${replyMessage.replace(/\n/g, "<br>")}</div>
+            <p style="margin-top: 24px; margin-bottom: 0;">Regards,<br><strong>Zellora Team</strong></p>
+          </div>
           <div class="footer">&copy; ${new Date().getFullYear()} Zellora. All rights reserved.</div>
         </div>
       </body>

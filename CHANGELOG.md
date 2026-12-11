@@ -57,5 +57,11 @@ Date : 10-12-2026
    - changed the FAQ section image
    - Home page Subscription bug also fixed  
    - Added two whatsapp number and it should be handled via admin settings 
+
+##Version 1.0.7
+
+Date : 11-12-2026
+
+   - Implemented the email notification flow to notify subscribed customers whenever a new offer is created. 
   
 

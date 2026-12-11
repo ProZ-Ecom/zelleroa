@@ -180,6 +180,7 @@ model User {
   login_logs_login_logs_created_byTousers                             login_logs[]               @relation("login_logs_created_byTousers")
   login_logs_login_logs_updated_byTousers                             login_logs[]               @relation("login_logs_updated_byTousers")
   login_logs_login_logs_user_idTousers                                login_logs[]               @relation("login_logs_user_idTousers")
+  newsletter_campaigns_sent_byTousers                                 newsletter_campaigns[]     @relation("newsletter_campaigns_sent_byTousers")
   newsletter_subscribers_newsletter_subscribers_created_byTousers     newsletter_subscribers[]   @relation("newsletter_subscribers_created_byTousers")
   newsletter_subscribers_newsletter_subscribers_updated_byTousers     newsletter_subscribers[]   @relation("newsletter_subscribers_updated_byTousers")
   notification_logs_notification_logs_created_byTousers               notification_logs[]        @relation("notification_logs_created_byTousers")
@@ -2141,6 +2142,29 @@ model newsletter_subscribers {
 
   @@index([created_by], map: "fk_newsletter_subscribers_created_by")
   @@index([updated_by], map: "fk_newsletter_subscribers_updated_by")
+}
+
+model newsletter_campaigns {
+  id                BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  uuid              String   @unique(map: "uq_newsletter_campaigns_uuid") @db.VarChar(36)
+  type              String   @db.VarChar(20)
+  subject           String   @db.VarChar(200)
+  headline          String   @db.VarChar(200)
+  message           String   @db.Text
+  cta_label         String?  @db.VarChar(80)
+  cta_url           String?  @db.VarChar(500)
+  reference_payload Json?
+  recipient_count   Int      @default(0)
+  sent_count        Int      @default(0)
+  failed_count      Int      @default(0)
+  status            String   @default("SENT") @db.VarChar(20)
+  sent_by           BigInt?  @db.UnsignedBigInt
+  sent_at           DateTime @default(now()) @db.Timestamp(0)
+  created_at        DateTime @default(now()) @db.Timestamp(0)
+  sent_by_user      User?    @relation("newsletter_campaigns_sent_byTousers", fields: [sent_by], references: [id], onUpdate: NoAction, map: "fk_newsletter_campaigns_sent_by")
+
+  @@index([sent_by], map: "fk_newsletter_campaigns_sent_by")
+  @@index([sent_at], map: "idx_newsletter_campaigns_sent_at")
 }
 
 model notification_logs {
