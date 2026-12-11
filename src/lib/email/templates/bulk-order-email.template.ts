@@ -74,9 +74,9 @@ export function getBulkOrderAcknowledgementEmailTemplate(
       <td align="center">
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width: 600px; background-color: #ffffff; border-radius: 12px; overflow: hidden; border: 1px solid #e4e4e7;">
           <tr>
-            <td style="padding: 24px 28px; background-color: #18181b; color: #ffffff;">
-              <h1 style="margin: 0; font-size: 20px; font-weight: 700; letter-spacing: 0.02em;">Zellora</h1>
-              <p style="margin: 6px 0 0 0; font-size: 13px; color: #d4d4d8;">Bulk &amp; Wholesale Enquiries</p>
+            <td style="padding: 24px 28px; background-color: #1C1917; color: #D4AF37; text-align: center;">
+              <h1 style="margin: 0; font-size: 22px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #D4AF37;">Zellora</h1>
+              <p style="margin: 6px 0 0 0; font-size: 12px; color: #e5c96b; letter-spacing: 0.04em;">Bulk &amp; Wholesale Enquiries</p>
             </td>
           </tr>
           <tr>
@@ -158,9 +158,9 @@ export function getBulkOrderAcceptedEmailTemplate(
       <td align="center">
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width: 600px; background-color: #ffffff; border-radius: 12px; overflow: hidden; border: 1px solid #e4e4e7;">
           <tr>
-            <td style="padding: 24px 28px; background-color: #18181b; color: #ffffff;">
-              <h1 style="margin: 0; font-size: 20px; font-weight: 700; letter-spacing: 0.02em;">Zellora</h1>
-              <p style="margin: 6px 0 0 0; font-size: 13px; color: #d4d4d8;">Bulk Order Confirmation</p>
+            <td style="padding: 24px 28px; background-color: #1C1917; color: #D4AF37; text-align: center;">
+              <h1 style="margin: 0; font-size: 22px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #D4AF37;">Zellora</h1>
+              <p style="margin: 6px 0 0 0; font-size: 12px; color: #e5c96b; letter-spacing: 0.04em;">Bulk Order Confirmation</p>
             </td>
           </tr>
           <tr>

@@ -14,7 +14,11 @@ import {
   type BulkOrderAcceptedTemplateInput,
   type BulkOrderAcknowledgementTemplateInput,
 } from "./templates/bulk-order-email.template";
-import { getNewsletterSubscriptionEmailTemplate } from "./templates/newsletter-email.template";
+import {
+  getNewsletterSubscriptionEmailTemplate,
+  getNewsletterCampaignEmailTemplate,
+  type NewsletterCampaignTemplateInput,
+} from "./templates/newsletter-email.template";
 
 export const emailService = {
   getFromAddress(): string {
@@ -313,6 +317,14 @@ export const emailService = {
     const { subject, html, text } = getNewsletterSubscriptionEmailTemplate({
       email: to,
     });
+    return this.sendEmail({ to, subject, html, text });
+  },
+
+  async sendNewsletterCampaignEmail(
+    to: string,
+    campaign: NewsletterCampaignTemplateInput
+  ): Promise<boolean> {
+    const { subject, html, text } = getNewsletterCampaignEmailTemplate(campaign);
     return this.sendEmail({ to, subject, html, text });
   },
 };

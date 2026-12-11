@@ -53,6 +53,7 @@ const ROUTE_CONFIGS: RouteConfig[] = [
   { prefix: "/admin/dashboard/coupons", section: "Marketing", module: "Coupons", moduleHref: "/admin/dashboard/coupons" },
   { prefix: "/admin/dashboard/offers", section: "Marketing", module: "Offers", moduleHref: "/admin/dashboard/offers" },
   { prefix: "/admin/dashboard/banners", section: "Marketing", module: "Banners", moduleHref: "/admin/dashboard/banners" },
+  { prefix: "/admin/dashboard/newsletter", section: "Marketing", module: "Newsletter", moduleHref: "/admin/dashboard/newsletter" },
 
   // CMS
   { prefix: "/admin/dashboard/blogs", section: "CMS", module: "Blogs", moduleHref: "/admin/dashboard/blogs" },
