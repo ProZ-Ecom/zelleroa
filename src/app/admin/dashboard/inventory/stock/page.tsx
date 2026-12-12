@@ -286,8 +286,8 @@ function RowActions({ row, full = false }: { row: StockRow; full?: boolean }) {
                   }
                 />
                 {/* Table hits min-h-[360px] floor so it never collapses, spilling so admin <main> scrolls naturally. */}
-                <AdminContent className="flex-1">
-                      <div className="flex flex-1 flex-col py-1">
+                <AdminContent className="flex-1 min-h-0">
+                      <div className="flex flex-1 min-h-0 flex-col py-1">
                         <div className="flex-shrink-0 space-y-3 sm:space-y-4">
                           {/* One click per stock state, with how many items are in each. */}
                           <ScrollableTabs>
@@ -407,7 +407,7 @@ function RowActions({ row, full = false }: { row: StockRow; full?: boolean }) {
             )}
           </div>
 
-          <div className="mt-4 sm:mt-6 flex flex-1 flex-col min-h-[360px] sm:min-h-[440px]">
+          <div className="mt-4 sm:mt-6 flex flex-1 min-h-0 flex-col">
             {isLoading && !data ? (
               <AdminTableSkeleton />
             ) : (
@@ -470,7 +470,7 @@ function RowActions({ row, full = false }: { row: StockRow; full?: boolean }) {
                   )}
                 </div>
 
-                <div className="hidden flex-1 flex-col md:flex min-h-[360px] sm:min-h-[440px]">
+                <div className="hidden flex-1 min-h-0 flex-col md:flex">
                   <DataTable
                     columns={columns}
                     data={rows}

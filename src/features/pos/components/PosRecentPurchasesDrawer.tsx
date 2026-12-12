@@ -9,14 +9,13 @@ import {
   ExternalLink,
   Loader2,
   Printer,
-  Search,
   ShoppingBag,
   Smartphone,
   X,
   XCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SearchInput } from "@/components/ui/search-input";
 import { cn, formatDateTime, formatPrice } from "@/lib/utils";
 import { useRecentBills } from "../hooks/use-pos";
 import * as api from "../api/pos.api";
@@ -106,24 +105,13 @@ export function PosRecentPurchasesDrawer({ open, onClose }: PosRecentPurchasesDr
 
           {/* Search bar */}
           <div className="border-b border-neutral-100 px-5 py-3">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
-              <Input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search invoice, customer phone or name..."
-                className="h-9 pl-9 text-xs"
-                autoFocus
-              />
-              {search && (
-                <button
-                  onClick={() => setSearch("")}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-600"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
+            <SearchInput
+              value={search}
+              onSearch={setSearch}
+              placeholder="Search invoice, customer phone or name..."
+              inputClassName="h-9 sm:h-9 md:h-9 text-xs"
+              autoFocus
+            />
           </div>
 
           {/* List */}

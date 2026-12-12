@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { signIn } from "next-auth/react";
 import { Spinner } from "@/components/ui/spinner";
 
@@ -16,6 +16,24 @@ export function GoogleAuthButton({
   className = "",
 }: GoogleAuthButtonProps) {
   const [isLoading, setIsLoading] = useState(false);
+
+  // Reset loading state if the user navigates back (bfcache restore) or
+  // returns to the tab after cancelling/interrupting the Google redirect.
+  useEffect(() => {
+    const resetLoading = () => setIsLoading(false);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        setIsLoading(false);
+      }
+    };
+
+    window.addEventListener("pageshow", resetLoading);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      window.removeEventListener("pageshow", resetLoading);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, []);
 
   const handleGoogleSignIn = async () => {
     try {

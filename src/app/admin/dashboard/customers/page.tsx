@@ -194,8 +194,8 @@ export default function AdminCustomersPage() {
                 {item.customerId
                   ? `ID: ${item.customerId}`
                   : item.id
-                  ? `ID: ${item.id.slice(0, 8)}...`
-                  : "-"}
+                    ? `ID: ${item.id.slice(0, 8)}...`
+                    : "-"}
               </p>
             </div>
           </Link>
@@ -504,7 +504,7 @@ export default function AdminCustomersPage() {
                   setPage(1);
                 }}
                 options={[
-                  { value: "all", label: "All Statuses" },
+                  { value: "all", label: "All Status" },
                   { value: "active", label: "Active" },
                   { value: "inactive", label: "Inactive" },
                   { value: "blocked", label: "Blocked" },
@@ -637,12 +637,10 @@ export default function AdminCustomersPage() {
         }
         description={
           isTargetBlocked
-            ? `Are you sure you want to unblock ${
-                statusTargetCustomer?.name || "this customer"
-              }? Their account will be reactivated, allowing them to sign in and place new orders.`
-            : `Are you sure you want to block ${
-                statusTargetCustomer?.name || "this customer"
-              }? This will deactivate their account and prevent them from signing in or placing new orders.`
+            ? `Are you sure you want to unblock ${statusTargetCustomer?.name || "this customer"
+            }? Their account will be reactivated, allowing them to sign in and place new orders.`
+            : `Are you sure you want to block ${statusTargetCustomer?.name || "this customer"
+            }? This will deactivate their account and prevent them from signing in or placing new orders.`
         }
         confirmText={
           isUpdatingStatus
@@ -650,8 +648,8 @@ export default function AdminCustomersPage() {
               ? "Unblocking..."
               : "Blocking..."
             : isTargetBlocked
-            ? "Unblock Customer"
-            : "Block Customer"
+              ? "Unblock Customer"
+              : "Block Customer"
         }
         cancelText="Cancel"
         variant={isTargetBlocked ? "default" : "destructive"}

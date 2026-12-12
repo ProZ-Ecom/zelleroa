@@ -34,7 +34,7 @@ import type { FaqDto, FaqStatus } from "@/features/faqs/types";
 import { CanAct } from "@/features/access";
 
 const STATUS_FILTER_OPTIONS = [
-  { value: "", label: "All Statuses" },
+  { value: "", label: "All Status" },
   { value: "ACTIVE", label: "Active" },
   { value: "INACTIVE", label: "Inactive" },
 ];
@@ -318,7 +318,7 @@ export default function AdminFaqsPage() {
                     setPage(1);
                   }}
                   options={STATUS_FILTER_OPTIONS}
-                  placeholder="All Statuses"
+                  placeholder="All Status"
                   className="h-11 rounded-xl"
                 />
               </div>

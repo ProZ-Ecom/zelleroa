@@ -9,7 +9,7 @@ import {
   Trash2,
   Star,
   User,
-  RotateCcw,
+  RefreshCw,
   Calendar,
   Image as ImageIcon,
   CheckCircle2,
@@ -426,15 +426,17 @@ export function AdminReviewListTable({
             <Button
               type="button"
               variant="outline"
+              size="sm"
               onClick={() => refetch()}
               disabled={isFetching}
-              className="h-9 sm:h-10 md:h-11 rounded-lg sm:rounded-xl border-cream-border bg-white hover:bg-cream-100 text-neutral-700 px-3 shrink-0 shadow-xs cursor-pointer"
+              className="gap-1.5 text-xs h-9 sm:h-10 md:h-11 rounded-lg sm:rounded-xl px-3 shrink-0 cursor-pointer"
               title="Refresh review list"
               aria-label="Refresh review list"
             >
-              <RotateCcw
-                className={`h-3.5 w-3.5 sm:h-4 sm:w-4 ${isFetching ? "animate-spin text-secondary-600" : ""}`}
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`}
               />
+              Refresh
             </Button>
           </div>
         </div>

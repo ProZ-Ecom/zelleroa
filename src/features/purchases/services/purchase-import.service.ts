@@ -4,7 +4,7 @@ import { db } from "@/lib/db/prisma";
 import { ApiError } from "@/lib/api/api-error";
 import type { PurchaseImportPreview } from "../types";
 
-const MAX_BYTES = 2 * 1024 * 1024;
+const MAX_BYTES = 5 * 1024 * 1024;
 const MAX_ROWS = 5000;
 /** The sheet may carry title lines above the table; look this far down for the header. */
 const HEADER_SEARCH_ROWS = 20;
@@ -83,7 +83,7 @@ export const purchaseImportService = {
    */
   async preview(file: File, params: PurchaseImportParams): Promise<PurchaseImportPreview> {
     if (file.size === 0) throw ApiError.badRequest("The file is empty");
-    if (file.size > MAX_BYTES) throw ApiError.badRequest("File is too large (max 2 MB)");
+    if (file.size > MAX_BYTES) throw ApiError.badRequest("File is too large (max 5 MB)");
     if (!/\.xlsx$/i.test(file.name)) throw ApiError.badRequest("Upload an .xlsx Excel file");
 
     const invoiceNumber = params.invoiceNumber.trim();

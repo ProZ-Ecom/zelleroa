@@ -394,10 +394,10 @@ export function PosBillingScreen({
         </div>
 
         <div className="relative">
-          <ScanLine className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-neutral-400" />
           <Input
             ref={skuInput}
             value={term}
+            leftIcon={<ScanLine className="h-5 w-5" />}
             placeholder="Type SKU and press Enter, or search by name"
             className="h-14 pl-11 text-base"
             onChange={(event) => setTerm(event.target.value)}

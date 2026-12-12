@@ -142,7 +142,7 @@ export default function PurchaseReturnsPage() {
                     setStatus(val as PurchaseReturnStatus | "");
                     setPage(1);
                   }}
-                  options={[{ value: "", label: "All statuses" }, ...purchaseReturnStatusOptions]}
+                  options={[{ value: "", label: "All status" }, ...purchaseReturnStatusOptions]}
                 />
               </div>
             </div>

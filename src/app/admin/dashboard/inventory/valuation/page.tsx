@@ -213,7 +213,7 @@ export default function ValuationPage() {
         );
 
   return (
-    <div className="flex flex-1 flex-col">
+    <div className="flex flex-1 min-h-0 flex-col">
       <AdminPageHeader
         title="Valuation & Margin"
         description="What the stock on hand is worth, and what the sales actually made."
