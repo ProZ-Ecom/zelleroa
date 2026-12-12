@@ -220,7 +220,7 @@ export default function AdminCategoriesPage() {
       />
       <AdminContent className="flex-1 min-h-0">
         <div className="flex h-full flex-col bg-[var(--color-background)] py-1 rounded-2xl">
-          <div className="flex-shrink-0 mt-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <div className="flex-shrink-0 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
             <SearchInput
               placeholder="Search categories..."
               defaultValue={search}

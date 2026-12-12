@@ -172,10 +172,10 @@ export default function AdminNewsletterPage() {
     const term = styleSearch.trim().toLowerCase();
     const filtered = term
       ? list.filter(
-          (s) =>
-            s.name.toLowerCase().includes(term) ||
-            s.productName.toLowerCase().includes(term)
-        )
+        (s) =>
+          s.name.toLowerCase().includes(term) ||
+          s.productName.toLowerCase().includes(term)
+      )
       : list;
     return [...filtered].sort((a, b) => {
       if (a.isNewArrival !== b.isNewArrival) return a.isNewArrival ? -1 : 1;
@@ -346,16 +346,14 @@ export default function AdminNewsletterPage() {
       header: "Status",
       cell: ({ row }) => (
         <span
-          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
-            row.original.isActive
+          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${row.original.isActive
               ? "border-emerald-200 bg-emerald-50 text-emerald-700"
               : "border-neutral-200 bg-neutral-100 text-neutral-600"
-          }`}
+            }`}
         >
           <span
-            className={`h-1.5 w-1.5 rounded-full ${
-              row.original.isActive ? "bg-emerald-500" : "bg-neutral-400"
-            }`}
+            className={`h-1.5 w-1.5 rounded-full ${row.original.isActive ? "bg-emerald-500" : "bg-neutral-400"
+              }`}
           />
           {row.original.isActive ? "Active" : "Unsubscribed"}
         </span>
@@ -524,22 +522,20 @@ export default function AdminNewsletterPage() {
             <button
               type="button"
               onClick={() => setActiveTab("subscribers")}
-              className={`px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
-                activeTab === "subscribers"
+              className={`px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors cursor-pointer ${activeTab === "subscribers"
                   ? "border-secondary-600 text-secondary-600"
                   : "border-transparent text-neutral-500 hover:text-neutral-800"
-              }`}
+                }`}
             >
               Subscribers ({stats.total})
             </button>
             <button
               type="button"
               onClick={() => setActiveTab("campaigns")}
-              className={`px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
-                activeTab === "campaigns"
+              className={`px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors cursor-pointer ${activeTab === "campaigns"
                   ? "border-secondary-600 text-secondary-600"
                   : "border-transparent text-neutral-500 hover:text-neutral-800"
-              }`}
+                }`}
             >
               Sent Notifications ({campTotal})
             </button>
@@ -566,7 +562,7 @@ export default function AdminNewsletterPage() {
                         setSubPage(1);
                       }}
                       options={[
-                        { value: "all", label: "All Statuses" },
+                        { value: "all", label: "All Status" },
                         { value: "active", label: "Active" },
                         { value: "unsubscribed", label: "Unsubscribed" },
                       ]}
@@ -722,16 +718,14 @@ export default function AdminNewsletterPage() {
                       else if (opt.id === "NEW_ARRIVALS") setCtaLabel("Explore New Arrivals");
                       else setCtaLabel("Visit Zellora");
                     }}
-                    className={`flex items-start gap-2.5 rounded-xl border p-3 text-left transition-all cursor-pointer ${
-                      active
+                    className={`flex items-start gap-2.5 rounded-xl border p-3 text-left transition-all cursor-pointer ${active
                         ? "border-secondary-600 bg-secondary-50 ring-1 ring-secondary-600"
                         : "border-neutral-200 bg-white hover:border-secondary-300"
-                    }`}
+                      }`}
                   >
                     <Icon
-                      className={`mt-0.5 h-4 w-4 shrink-0 ${
-                        active ? "text-secondary-600" : "text-neutral-500"
-                      }`}
+                      className={`mt-0.5 h-4 w-4 shrink-0 ${active ? "text-secondary-600" : "text-neutral-500"
+                        }`}
                     />
                     <div>
                       <p className="text-xs font-semibold text-neutral-900">{opt.label}</p>
@@ -800,17 +794,15 @@ export default function AdminNewsletterPage() {
                         key={style.id}
                         type="button"
                         onClick={() => handleToggleStyle(style.id)}
-                        className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-xs transition-colors cursor-pointer ${
-                          checked ? "bg-secondary-50" : "bg-white hover:bg-neutral-50"
-                        }`}
+                        className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-xs transition-colors cursor-pointer ${checked ? "bg-secondary-50" : "bg-white hover:bg-neutral-50"
+                          }`}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <span
-                            className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
-                              checked
+                            className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${checked
                                 ? "border-secondary-600 bg-secondary-600 text-white"
                                 : "border-neutral-300 bg-white"
-                            }`}
+                              }`}
                           >
                             {checked && <Check className="h-3 w-3" />}
                           </span>

@@ -62,6 +62,12 @@ Date : 10-12-2026
 
 Date : 11-12-2026
 
-   - Implemented the email notification flow to notify subscribed customers whenever a new offer is created. 
+   - Implemented the email notification flow to notify subscribed customers whenever a new offer is created and email template colors has been changed. 
+
+##Version 1.0.8
+
+Date : 12-12-2026
+
+   -Fixed the google OAuth flow corrections, like adding create password for SignUp users
   
 

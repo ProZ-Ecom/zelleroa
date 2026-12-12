@@ -2,10 +2,34 @@ import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
 import crypto from "crypto";
+import { cookies } from "next/headers";
 import { verifyCredentialsWithProtection } from "@/features/auth/services/login-protection.service";
 import { db } from "@/lib/db/prisma";
 import { loginSchema } from "@/lib/validations/auth";
 import { resolveRoleScope } from "@/lib/auth/role-routes";
+import { safeLandingPath } from "@/lib/referral/cookie";
+import {
+  PENDING_GOOGLE_COOKIE,
+  pendingGoogleCookieOptions,
+  signPendingGoogleToken,
+} from "./pending-google";
+
+async function resolveGoogleCallbackUrl(): Promise<string> {
+  try {
+    const cookieStore = await cookies();
+    const raw =
+      cookieStore.get("authjs.callback-url")?.value ||
+      cookieStore.get("__Secure-authjs.callback-url")?.value ||
+      cookieStore.get("next-auth.callback-url")?.value ||
+      cookieStore.get("__Secure-next-auth.callback-url")?.value;
+    if (!raw) return "/";
+    if (raw.startsWith("/")) return safeLandingPath(raw);
+    const parsed = new URL(raw);
+    return safeLandingPath(`${parsed.pathname}${parsed.search}`);
+  } catch {
+    return "/";
+  }
+}
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
   trustHost: true,
@@ -108,6 +132,21 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
             existingUser.avatar || user.image || (profile as any)?.picture || null;
           const avatarToSave = rawAvatar ? rawAvatar.slice(0, 500) : null;
 
+          // Existing Google users who have never set a password must complete
+          // password creation once before signing in.
+          if (!existingUser.password_hash) {
+            const cookieStore = await cookies();
+            const callbackUrl = await resolveGoogleCallbackUrl();
+            const token = signPendingGoogleToken({
+              email,
+              name: existingUser.name || (user.name || email.split("@")[0]).trim(),
+              avatar: avatarToSave,
+              callbackUrl,
+            });
+            cookieStore.set(PENDING_GOOGLE_COOKIE, token, pendingGoogleCookieOptions());
+            return "/register/complete-google";
+          }
+
           await db.user.update({
             where: { id: existingUser.id },
             data: {
@@ -148,82 +187,22 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           return true;
         }
 
-        // New Google user: atomic creation with CUSTOMER role
-        const userUuid = crypto.randomUUID();
+        // New Google user: defer DB creation until they create & confirm a password.
         const rawName = (user.name || (profile as any)?.name || email.split("@")[0]).trim();
-        const displayName = rawName.slice(0, 150);
+        const displayName = rawName.slice(0, 150) || email.split("@")[0];
         const rawAvatar = user.image || (profile as any)?.picture || null;
         const avatarUrl = rawAvatar ? rawAvatar.slice(0, 500) : null;
 
-        try {
-          const newUser = await db.$transaction(async (tx) => {
-            const customerRole = await tx.role.findFirst({
-              where: {
-                OR: [
-                  { slug: "customer" },
-                  { name: "CUSTOMER" },
-                  { id: BigInt(3) },
-                ],
-              },
-            });
-
-            const createdUser = await tx.user.create({
-              data: {
-                uuid: userUuid,
-                name: displayName,
-                email,
-                avatar: avatarUrl,
-                roleId: customerRole ? customerRole.id : BigInt(3),
-                status: "active",
-                is_active: true,
-                email_verified_at: new Date(),
-                last_login_at: new Date(),
-              },
-              include: { role: true },
-            });
-
-            const referralCode = "REF" + userUuid.replace(/-/g, "").slice(0, 8).toUpperCase();
-            await tx.customer_profiles.create({
-              data: {
-                uuid: crypto.randomUUID(),
-                user_id: createdUser.id,
-                name: createdUser.name.slice(0, 255),
-                email: createdUser.email ? createdUser.email.slice(0, 255) : null,
-                phone: null,
-                profile_image: rawAvatar,
-                is_whatsapp: false,
-                whatsapp_no: null,
-                referral_code: referralCode,
-                is_active: true,
-                status: true,
-              },
-            });
-
-            return createdUser;
-          });
-
-          user.id = newUser.uuid || newUser.id.toString();
-          user.role = newUser.role?.name || "CUSTOMER";
-          user.scope = resolveRoleScope(newUser.role?.scope, user.role);
-          user.phone = null;
-          user.status = newUser.status;
-          return true;
-        } catch {
-          // Race-condition fallback: user was created concurrently
-          const fallbackUser = await db.user.findFirst({
-            where: { email },
-            include: { role: true },
-          });
-          if (fallbackUser) {
-            user.id = fallbackUser.uuid || fallbackUser.id.toString();
-            user.role = fallbackUser.role?.name || "CUSTOMER";
-            user.scope = resolveRoleScope(fallbackUser.role?.scope, user.role);
-            user.phone = fallbackUser.phone ?? null;
-            user.status = fallbackUser.status;
-            return true;
-          }
-          return false;
-        }
+        const cookieStore = await cookies();
+        const callbackUrl = await resolveGoogleCallbackUrl();
+        const token = signPendingGoogleToken({
+          email,
+          name: displayName,
+          avatar: avatarUrl,
+          callbackUrl,
+        });
+        cookieStore.set(PENDING_GOOGLE_COOKIE, token, pendingGoogleCookieOptions());
+        return "/register/complete-google";
       }
 
       return true;

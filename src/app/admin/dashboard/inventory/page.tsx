@@ -181,7 +181,7 @@ export default function InventoryDashboardPage() {
   const topCategoryValue = data?.topCategories[0]?.costValue ?? 0;
 
   return (
-    <div className="flex flex-1 min-h-0 flex-col overflow-auto">
+    <div className="flex flex-1 min-h-0 flex-col">
       <AdminPageHeader
         title="Inventory"
         description="Your own stock, by product colour and size."

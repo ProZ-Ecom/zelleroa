@@ -46,5 +46,7 @@ export const POST = createApiHandler(
     requireAuth: true,
     requiredRole: ["ADMIN"],
     bodySchema: createAdminUnitSchema,
+    // Up to 500 rows can be submitted sequentially from ExcelImportDialog.
+    rateLimit: { limit: 600, windowMs: 60_000 },
   }
 );

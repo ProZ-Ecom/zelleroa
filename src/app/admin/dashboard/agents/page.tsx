@@ -7,11 +7,13 @@ import { Ban, CheckCircle2, Eye, Pencil, Plus } from "lucide-react";
 import { apiClient } from "@/lib/api/api-client";
 import { toast } from "@/components/ui/Toast";
 import { Select } from "@/components/ui/select";
+import { SearchInput } from "@/components/ui/search-input";
+import { ClearFiltersButton } from "@/components/common/clear-filters-button";
 import { PageContainer } from "@/components/admin/PageContainer";
 import type { AgentDto } from "@/features/agents/services/agent.service";
 import { errorMessage, useAdminList } from "@/features/agents/hooks/use-admin-agents";
 import { AgentFormModal, type EditableAgent } from "@/features/agents/components/admin/AgentFormModal";
-import { BlockAgentDialog, type BlockAgentPayload, Panel, SimpleTable, StatusBadge, TableSkeleton, Tooltip, fieldCls, money } from "@/features/agents/components/shared";
+import { BlockAgentDialog, type BlockAgentPayload, Panel, SimpleTable, StatusBadge, TableSkeleton, Tooltip, money } from "@/features/agents/components/shared";
 import { ButtonPager } from "@/features/agents/components/AdminPagination";
 import { ExportButton } from "@/components/common/export-button";
 import { exportDataToCsv } from "@/lib/export-csv";
@@ -20,7 +22,6 @@ import { formatPhone } from "@/lib/utils/format-phone";
 export default function AdminAgentsPage() {
   const qc = useQueryClient();
   const [search, setSearch] = useState("");
-  const [draftSearch, setDraftSearch] = useState("");
   const [status, setStatus] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -99,71 +100,62 @@ export default function AdminAgentsPage() {
       title="Sales Partners"
       description="Create Sales Partners, share their referral links, and track their customers, sales and commission."
       breadcrumbs={[{ label: "Dashboard", href: "/admin/dashboard" }, { label: "Sales Partners" }]}
-      actions={
-        <div className="flex items-center gap-2">
-          <ExportButton
-            onClick={handleExport}
-            disabled={!data?.data?.length}
-            className="h-10"
-          />
-          <button
-            type="button"
-            onClick={() => setModal({ open: true, agent: null })}
-            className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-xl bg-stone-900 hover:bg-stone-800 text-[#D4AF37] border border-[#D4AF37]/30 shadow-xs px-4 text-sm font-semibold transition-colors"
-          >
-            <Plus className="h-4 w-4 text-[#D4AF37]" /> Create Sales Partner
-          </button>
-        </div>
-      }
     >
-      <div className="flex flex-col gap-5">
-        <Panel>
-          <form
-            className="flex flex-wrap items-end gap-3 px-4 py-3 sm:px-5 border-b border-neutral-100"
-            onSubmit={(e) => {
-              e.preventDefault();
-              setSearch(draftSearch);
-              setPage(1);
-            }}
-          >
-            <label className="flex min-w-[12rem] flex-1 flex-col gap-1 text-xs font-medium text-neutral-600 sm:flex-none">
-              Search
-              <input className={fieldCls} value={draftSearch} onChange={(e) => setDraftSearch(e.target.value)} placeholder="Name, email, phone or AGT001" />
-            </label>
-            <div className="flex min-w-[9rem] flex-1 flex-col gap-1 text-xs font-medium text-neutral-600 sm:flex-none">
-              <span>Status</span>
+      <div className="flex flex-1 min-h-0 flex-col gap-5">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-1 flex-wrap items-center gap-3">
+            <SearchInput
+              value={search}
+              onSearch={(val) => {
+                if (val === search) return;
+                setSearch(val);
+                setPage(1);
+              }}
+              placeholder="Search by name, email, phone or ID..."
+              className="w-full sm:w-72"
+            />
+            <div className="w-full sm:w-44 shrink-0">
               <Select
-                value={status}
+                value={status || "all"}
                 onValueChange={(val) => {
-                  setStatus(val);
+                  setStatus(val === "all" ? "" : val);
                   setPage(1);
                 }}
                 options={[
-                  { value: "", label: "All" },
+                  { value: "all", label: "All Status" },
                   { value: "active", label: "Active" },
                   { value: "inactive", label: "Blocked" },
                 ]}
                 className="w-full"
               />
             </div>
-            <button type="submit" className="h-10 rounded-xl bg-stone-900 hover:bg-stone-800 text-[#D4AF37] border border-[#D4AF37]/30 shadow-xs px-4 text-sm font-semibold transition-colors">
-              Search
-            </button>
-            {(search || status || draftSearch) && (
-              <button
-                type="button"
+            {(search || status) && (
+              <ClearFiltersButton
                 onClick={() => {
-                  setDraftSearch("");
                   setSearch("");
                   setStatus("");
                   setPage(1);
                 }}
-                className="h-10 rounded-xl border border-neutral-200 px-4 text-sm font-medium text-neutral-700 hover:bg-neutral-50 transition-colors"
-              >
-                Reset
-              </button>
+              />
             )}
-          </form>
+          </div>
+          <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+            <ExportButton
+              onClick={handleExport}
+              disabled={!data?.data?.length}
+              className="h-10"
+            />
+            <button
+              type="button"
+              onClick={() => setModal({ open: true, agent: null })}
+              className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-xl bg-stone-900 hover:bg-stone-800 text-[#D4AF37] border border-[#D4AF37]/30 shadow-xs px-4 text-sm font-semibold transition-colors cursor-pointer"
+            >
+              <Plus className="h-4 w-4 text-[#D4AF37]" /> Create Sales Partner
+            </button>
+          </div>
+        </div>
+
+        <Panel className="flex-1 min-h-0 flex flex-col">
 
           {error ? (
             <p className="px-5 py-10 text-center text-sm text-red-600">{errorMessage(error)}</p>

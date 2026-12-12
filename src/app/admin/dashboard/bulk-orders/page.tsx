@@ -190,11 +190,10 @@ export default function AdminBulkOrdersPage() {
                 item.status !== "accepted" &&
                 item.status !== "closed" && (
                   <span
-                    className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                      isShort
+                    className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${isShort
                         ? "bg-red-50 text-red-700 border border-red-200"
                         : "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                    }`}
+                      }`}
                   >
                     {isShort
                       ? `Stock: ${sellable} (Short ${item.quantity - sellable})`
@@ -300,20 +299,6 @@ export default function AdminBulkOrdersPage() {
       <AdminPageHeader
         title="Bulk Order Enquiries"
         description="Review bulk order enquiries submitted via the storefront and track follow-up status"
-        actions={
-          <button
-            type="button"
-            onClick={() => {
-              refetch();
-              refetchAll();
-            }}
-            disabled={isFetching}
-            className="inline-flex items-center gap-2 rounded-lg border border-input bg-background px-3 py-2 text-sm font-medium text-foreground shadow-xs transition-colors hover:bg-accent hover:text-accent-foreground disabled:opacity-50 cursor-pointer"
-          >
-            <RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`} />
-            <span>Refresh</span>
-          </button>
-        }
       />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4 flex-shrink-0">
@@ -370,7 +355,7 @@ export default function AdminBulkOrdersPage() {
                   setPage(1);
                 }}
                 options={[
-                  { value: "all", label: "All Statuses" },
+                  { value: "all", label: "All Status" },
                   { value: "new", label: "New" },
                   { value: "contacted", label: "Contacted" },
                   { value: "accepted", label: "Accepted" },
@@ -395,27 +380,43 @@ export default function AdminBulkOrdersPage() {
             )}
           </div>
 
-          <ExportButton
-            onClick={() =>
-              exportDataToCsv(
-                enquiries.map((e) => ({
-                  CustomerName: e.name,
-                  Email: e.email,
-                  Phone: formatPhone(e.phone, ""),
-                  Company: e.companyName || "",
-                  ProductInterest: e.productInterest || "",
-                  RequestedQuantity: e.quantity,
-                  ApprovedQuantity: e.approvedQuantity ?? "",
-                  QuotedUnitPrice: e.quotedUnitPrice ?? "",
-                  OrderNumber: e.convertedOrder?.orderNumber || "",
-                  Status: e.status,
-                  ReceivedAt: e.createdAt ? new Date(e.createdAt).toLocaleDateString("en-IN") : "",
-                })),
-                "bulk-order-enquiries"
-              )
-            }
-            disabled={enquiries.length === 0}
-          />
+          <div className="flex items-center gap-2 shrink-0">
+            <ExportButton
+              onClick={() =>
+                exportDataToCsv(
+                  enquiries.map((e) => ({
+                    CustomerName: e.name,
+                    Email: e.email,
+                    Phone: formatPhone(e.phone, ""),
+                    Company: e.companyName || "",
+                    ProductInterest: e.productInterest || "",
+                    RequestedQuantity: e.quantity,
+                    ApprovedQuantity: e.approvedQuantity ?? "",
+                    QuotedUnitPrice: e.quotedUnitPrice ?? "",
+                    OrderNumber: e.convertedOrder?.orderNumber || "",
+                    Status: e.status,
+                    ReceivedAt: e.createdAt ? new Date(e.createdAt).toLocaleDateString("en-IN") : "",
+                  })),
+                  "bulk-order-enquiries"
+                )
+              }
+              disabled={enquiries.length === 0}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                refetch();
+                refetchAll();
+              }}
+              disabled={isFetching}
+              className="gap-1.5 text-xs h-9 sm:h-10 cursor-pointer"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`} />
+              Refresh
+            </Button>
+          </div>
         </div>
       </div>
 
