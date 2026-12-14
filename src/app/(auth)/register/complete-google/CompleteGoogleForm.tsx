@@ -11,7 +11,6 @@ import { AlertCircle, CheckCircle2, LockKeyhole, Mail } from "lucide-react";
 import AuthFormLayout from "@/components/auth/AuthFormLayout";
 import { FormPasswordInput } from "@/components/forms/FormPasswordInput";
 import { FormSubmitButton } from "@/components/forms/form-submit-button";
-import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/Toast";
 
 const completeGoogleSchema = z
@@ -245,17 +244,11 @@ export function CompleteGoogleForm({
 
             <FormSubmitButton
               size="xl"
+              isLoading={isSubmitting}
               disabled={isSubmitting}
               className="mt-2 h-12 md:h-14 w-full rounded-lg bg-secondary-600 text-sm text-white hover:bg-secondary-700 cursor-pointer disabled:opacity-50"
             >
-              {isSubmitting ? (
-                <span className="flex items-center gap-2">
-                  <Spinner size="sm" className="text-white" />
-                  Creating Account...
-                </span>
-              ) : (
-                "Create Password & Continue"
-              )}
+              {isSubmitting ? "Creating Account..." : "Create Password & Continue"}
             </FormSubmitButton>
           </form>
         </FormProvider>
@@ -263,4 +256,3 @@ export function CompleteGoogleForm({
     </AuthFormLayout>
   );
 }
-
