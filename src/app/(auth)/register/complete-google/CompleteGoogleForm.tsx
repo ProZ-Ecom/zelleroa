@@ -244,12 +244,12 @@ export function CompleteGoogleForm({
             />
 
             <FormSubmitButton
-              type="submit"
+              size="xl"
               disabled={isSubmitting}
-              className="mt-2 w-full bg-secondary-900 font-semibold text-white hover:bg-secondary-800"
+              className="mt-2 h-12 md:h-14 w-full rounded-lg bg-secondary-600 text-sm text-white hover:bg-secondary-700 cursor-pointer disabled:opacity-50"
             >
               {isSubmitting ? (
-                <span className="flex items-center justify-center gap-2">
+                <span className="flex items-center gap-2">
                   <Spinner size="sm" className="text-white" />
                   Creating Account...
                 </span>
