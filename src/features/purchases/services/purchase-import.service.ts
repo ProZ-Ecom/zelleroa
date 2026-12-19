@@ -5,7 +5,7 @@ import { ApiError } from "@/lib/api/api-error";
 import type { PurchaseImportPreview } from "../types";
 
 const MAX_BYTES = 5 * 1024 * 1024;
-const MAX_ROWS = 5000;
+const MAX_ROWS = 100;
 /** The sheet may carry title lines above the table; look this far down for the header. */
 const HEADER_SEARCH_ROWS = 20;
 /** A jump this big over the last paid cost is worth the admin looking at twice. */

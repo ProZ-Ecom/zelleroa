@@ -9,7 +9,7 @@ import { FormModal } from "@/components/common/FormModal";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/Toast";
 
-const MAX_ROWS = 500;
+const MAX_ROWS = 100;
 const MAX_BYTES = 2 * 1024 * 1024;
 
 export interface ReadOnlyLookupConfig {
@@ -43,7 +43,7 @@ export interface ImportColumn {
   dropdownStrict?: boolean;
   /** Renders a locked, formula-driven read-only column in the generated Excel template. */
   readOnlyLookup?: ReadOnlyLookupConfig;
-  /** Pre-fills an editable formula across rows 2..501 while keeping cells unlocked. */
+  /** Pre-fills an editable formula across rows 2..101 while keeping cells unlocked. */
   editableFormula?: EditableFormulaConfig;
 }
 
