@@ -69,5 +69,11 @@ Date : 11-12-2026
 Date : 12-12-2026
 
    -Fixed the google OAuth flow corrections, like adding create password for SignUp users
+
+##Version 1.0.9
+
+Date : 19-12-2026
+
+   -Bulk import row limit has been changed
   
 
