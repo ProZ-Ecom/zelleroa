@@ -13,6 +13,8 @@ import { ErrorState } from "@/components/ui/error-state";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { BulkActionBar } from "@/components/admin/BulkActionBar";
+import { useCatalogDelete } from "@/features/catalog/hooks/use-catalog-delete";
 import { FormModal } from "@/components/common/FormModal";
 import { ExcelImportDialog } from "@/components/common/ExcelImportDialog";
 import { SearchInput } from "@/components/ui/search-input";
@@ -23,6 +25,7 @@ import { formatDate } from "@/lib/utils";
 import { useCategories } from "@/features/categories/hooks";
 import { useAdminProducts } from "@/features/products/hooks";
 import { getAdminProducts } from "@/features/products/api/get-products";
+import { createAdminStyle } from "@/features/styles/api/get-styles";
 import { useBrands } from "@/features/brands/hooks";
 import { getBrands } from "@/features/brands/api/get-brands";
 import {
@@ -85,7 +88,15 @@ export default function AdminStylesPage() {
   const [addProductUuid, setAddProductUuid] = useState("");
   const [isProductSelectOpen, setIsProductSelectOpen] = useState(false);
   const [editingStyle, setEditingStyle] = useState<AdminStyleResponse | null>(null);
-  const [deletingStyle, setDeletingStyle] = useState<AdminStyleResponse | null>(null);
+  const del = useCatalogDelete({
+    endpoint: "/api/admin/styles/bulk-delete",
+    itemLabel: "Style",
+    pluralLabel: "Styles",
+    impactInfo: "If deleted, all related variants will also be deleted.",
+    onDeleted: () => {
+      refetch();
+    },
+  });
 
   const { data, isLoading, error, refetch } = useStyleList({
     page,
@@ -333,7 +344,7 @@ export default function AdminStylesPage() {
             <Button
               variant="ghost"
               size="icon"
-              onClick={() => setDeletingStyle(row.original)}
+              onClick={() => del.openSingleDelete(row.original.id, row.original.name)}
               title="Delete Style"
             >
               <Trash2 className="h-4 w-4 text-[var(--color-error-600)]" />
@@ -504,10 +515,20 @@ export default function AdminStylesPage() {
             </div>
           </div>
 
-          <div className="mt-6 flex-1 min-h-0 flex flex-col">
+          <div className="mt-6 flex-1 min-h-0 flex flex-col gap-3">
+            <BulkActionBar
+              selectedCount={del.selectedIds.length}
+              onClear={del.clearSelection}
+              onDelete={del.openBulkDelete}
+              isDeleting={del.isDeleting}
+            />
             <DataTable
               columns={columns}
               data={styles}
+              selectable
+              getRowId={(r) => r.id}
+              selectedIds={del.selectedIds}
+              onSelectedIdsChange={del.setSelectedIds}
               pageSize={pageSize}
               pageSizeOptions={[10, 20, 30, 50]}
               page={data?.meta?.page ?? page}
@@ -717,10 +738,7 @@ export default function AdminStylesPage() {
         schema={styleImportSchema}
         createRow={async (payload) => {
           const { productUuid, ...styleData } = payload;
-          return createStyleMutation.mutateAsync({
-            productUuid: String(productUuid),
-            data: styleData,
-          });
+          return createAdminStyle(String(productUuid), styleData);
         }}
         onImported={() => {
           refetch();
@@ -868,30 +886,7 @@ export default function AdminStylesPage() {
       </FormModal>
 
       {/* DELETE DIALOG */}
-      <ConfirmDialog
-        open={!!deletingStyle}
-        onClose={() => setDeletingStyle(null)}
-        onConfirm={async () => {
-          if (!deletingStyle) return;
-          const target = deletingStyle;
-          setDeletingStyle(null);
-          try {
-            await deleteStyleMutation.mutateAsync({
-              productUuid: target.productId,
-              styleUuid: target.id,
-            });
-            toast.success("Style deleted", `"${target.name}" was removed.`);
-            refetch();
-          } catch (err: any) {
-            toast.error("Failed to delete style", err?.message || "Please try again.");
-          }
-        }}
-        title="Delete Style"
-        description={`Are you sure you want to delete "${deletingStyle?.name}"? Its Colors and Sizes will no longer be manageable. This action cannot be undone.`}
-        confirmText="Delete"
-        variant="destructive"
-        isLoading={deleteStyleMutation.isPending}
-      />
+      <ConfirmDialog {...del.confirmProps} />
     </div>
   );
 }

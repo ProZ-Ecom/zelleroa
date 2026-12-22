@@ -10,6 +10,8 @@ import { AdminTableSkeleton } from "@/components/admin/AdminTableSkeleton";
 import { ErrorState } from "@/components/ui/error-state";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { BulkActionBar } from "@/components/admin/BulkActionBar";
+import { useCatalogDelete } from "@/features/catalog/hooks/use-catalog-delete";
 import { FormModal } from "@/components/common/FormModal";
 import { ExportButton } from "@/components/common/export-button";
 import { exportDataToCsv } from "@/lib/export-csv";
@@ -25,7 +27,6 @@ function errorMessage(err: unknown, fallback: string) {
 export default function AdminTagsPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
-  const [deleteId, setDeleteId] = useState<string | null>(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editTag, setEditTag] = useState<AdminTagResponse | null>(null);
   const [productsTag, setProductsTag] = useState<AdminTagResponse | null>(null);
@@ -34,9 +35,17 @@ export default function AdminTagsPage() {
 
   const createMutation = useCreateTag();
   const updateMutation = useUpdateTag();
-  const deleteMutation = useDeleteTag();
 
   const items = data?.data ?? [];
+
+  const del = useCatalogDelete({
+    endpoint: "/api/admin/tags/bulk-delete",
+    itemLabel: "Tag",
+    pluralLabel: "Tags",
+    onDeleted: () => {
+      refetch();
+    },
+  });
 
   const columns: ColumnDef<AdminTagResponse, unknown>[] = [
     {
@@ -93,7 +102,7 @@ export default function AdminTagsPage() {
           <Button variant="ghost" size="icon" onClick={() => setEditTag(row.original)}>
             <Pencil className="h-4 w-4 text-[var(--color-neutral-500)]" />
           </Button>
-          <Button variant="ghost" size="icon" onClick={() => setDeleteId(row.original.id)}>
+          <Button variant="ghost" size="icon" onClick={() => del.openSingleDelete(row.original.id, row.original.name)}>
             <Trash2 className="h-4 w-4 text-[var(--color-error-600)]" />
           </Button>
         </div>
@@ -149,10 +158,20 @@ export default function AdminTagsPage() {
             </CanAct>
           </div>
 
-          <div className="mt-6 flex-1 min-h-0 flex flex-col">
+          <div className="mt-6 flex-1 min-h-0 flex flex-col gap-3">
+            <BulkActionBar
+              selectedCount={del.selectedIds.length}
+              onClear={del.clearSelection}
+              onDelete={del.openBulkDelete}
+              isDeleting={del.isDeleting}
+            />
             <DataTable
               columns={columns}
               data={items}
+              selectable
+              getRowId={(r) => r.id}
+              selectedIds={del.selectedIds}
+              onSelectedIdsChange={del.setSelectedIds}
               pageSize={pageSize}
               pageSizeOptions={[10, 20, 30, 50]}
               page={data?.meta?.page ?? page}
@@ -172,20 +191,7 @@ export default function AdminTagsPage() {
         </div>
       </AdminContent>
 
-      <ConfirmDialog
-        open={!!deleteId}
-        onClose={() => setDeleteId(null)}
-        onConfirm={() => {
-          if (deleteId) {
-            deleteMutation.mutate(deleteId, { onSuccess: () => setDeleteId(null) });
-          }
-        }}
-        title="Delete Tag"
-        description="This removes the tag from every product and from any header menu item using it. The products themselves are not deleted."
-        confirmText="Delete"
-        variant="destructive"
-        isLoading={deleteMutation.isPending}
-      />
+      <ConfirmDialog {...del.confirmProps} />
 
       <FormModal
         open={isCreateOpen}

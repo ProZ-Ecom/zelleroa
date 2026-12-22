@@ -17,6 +17,7 @@ import { toast } from "@/components/ui/Toast";
 import { useProducts } from "@/features/products/hooks";
 import { getAdminProducts } from "@/features/products/api/get-products";
 import { getAdminStyleList } from "@/features/styles/api/get-styles";
+import { importAdminVariantRow } from "@/features/variants/api/get-variants";
 import { useConfiguredAttributesForProduct } from "@/features/attributes/hooks/use-attributes";
 import { ExcelImportDialog, type ImportColumn } from "@/components/common/ExcelImportDialog";
 import { NoImagePlaceholder } from "@/components/common/NoImagePlaceholder";
@@ -33,6 +34,8 @@ import { ErrorState } from "@/components/ui/error-state";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { BulkActionBar } from "@/components/admin/BulkActionBar";
+import { useCatalogDelete } from "@/features/catalog/hooks/use-catalog-delete";
 import { FormModal } from "@/components/common/FormModal";
 import { SearchInput } from "@/components/ui/search-input";
 import { ClearFiltersButton } from "@/components/common/clear-filters-button";
@@ -96,10 +99,14 @@ export default function AdminVariantsPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(12);
 
-  const [deleteTarget, setDeleteTarget] = useState<{
-    productUuid: string;
-    variantUuid: string;
-  } | null>(null);
+  const del = useCatalogDelete({
+    endpoint: "/api/admin/variants/bulk-delete",
+    itemLabel: "Product Item",
+    pluralLabel: "Product Items",
+    onDeleted: async () => {
+      await syncAfterMutation(true);
+    },
+  });
 
   // Add Stepper State
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -670,12 +677,7 @@ export default function AdminVariantsPage() {
               variant="ghost"
               size="icon"
               title="Delete item"
-              onClick={() =>
-                setDeleteTarget({
-                  productUuid: row.original.productId,
-                  variantUuid: row.original.id,
-                })
-              }
+              onClick={() => del.openSingleDelete(row.original.id, row.original.variantName)}
             >
               <Trash2 className="h-4 w-4 text-[var(--color-error-600)]" />
             </Button>
@@ -910,9 +912,20 @@ export default function AdminVariantsPage() {
           {/* VIEW RENDERER: Table View vs Customer Card View */}
           <div className="mt-6 flex-1 min-h-0 flex flex-col">
             {viewMode === "table" ? (
-              <DataTable
-                columns={columns}
-                data={variants}
+              <div className="flex flex-1 min-h-0 flex-col gap-3">
+                <BulkActionBar
+                  selectedCount={del.selectedIds.length}
+                  onClear={del.clearSelection}
+                  onDelete={del.openBulkDelete}
+                  isDeleting={del.isDeleting}
+                />
+                <DataTable
+                  columns={columns}
+                  data={variants}
+                  selectable
+                  getRowId={(r) => r.id}
+                  selectedIds={del.selectedIds}
+                  onSelectedIdsChange={del.setSelectedIds}
                 pageSize={pageSize}
                 pageSizeOptions={[10, 12, 20, 30, 50]}
                 page={page}
@@ -924,7 +937,8 @@ export default function AdminVariantsPage() {
                   setPage(1);
                 }}
                 className="bg-white"
-              />
+                />
+              </div>
             ) : (
               <div className="flex-1 min-h-0 overflow-y-auto flex flex-col justify-between pr-1 pb-4">
                 {variants.length === 0 ? (
@@ -970,12 +984,7 @@ export default function AdminVariantsPage() {
                             setEditTab("images");
                             setIsEditOpen(true);
                           }}
-                          onDelete={(v) =>
-                            setDeleteTarget({
-                              productUuid: v.productId,
-                              variantUuid: v.id,
-                            })
-                          }
+                          onDelete={(v) => del.openSingleDelete(v.id, v.variantName)}
                           onPreview={(v) => setPreviewVariant(v)}
                           onToggleStatus={handleToggleStatus}
                         />
@@ -1244,7 +1253,7 @@ export default function AdminVariantsPage() {
           };
         }}
         schema={importVariantRowSchema}
-        createRow={(payload) => importMutation.mutateAsync(payload as never)}
+        createRow={(payload) => importAdminVariantRow(payload as never)}
         onImported={() => {
           void syncAfterMutation();
         }}
@@ -1627,27 +1636,7 @@ export default function AdminVariantsPage() {
       />
 
       {/* DELETE DIALOG */}
-      <ConfirmDialog
-        open={!!deleteTarget}
-        onClose={() => setDeleteTarget(null)}
-        onConfirm={async () => {
-          if (deleteTarget) {
-            try {
-              await deleteMutation.mutateAsync(deleteTarget);
-              toast.success("Item deleted", "The item was removed successfully.");
-              setDeleteTarget(null);
-              await syncAfterMutation(true);
-            } catch (err: any) {
-              toast.error("Failed to delete item", err?.message || "Please try again.");
-            }
-          }
-        }}
-        title="Delete Product Item"
-        description="Are you sure you want to delete this product Item? This action cannot be undone."
-        confirmText="Delete"
-        variant="destructive"
-        isLoading={deleteMutation.isPending}
-      />
+      <ConfirmDialog {...del.confirmProps} />
     </div>
   );
 }

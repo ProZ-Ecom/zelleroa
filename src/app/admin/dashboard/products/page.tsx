@@ -14,6 +14,7 @@ import { useCategories } from "@/features/categories/hooks";
 import { useBrands } from "@/features/brands/hooks";
 import { useHsnCodes } from "@/features/hsn-codes/hooks";
 import { getHsnCodes } from "@/features/hsn-codes/api/get-hsn-codes";
+import { createAdminProduct } from "@/features/products/api/get-products";
 import { getAdminAttributes } from "@/features/attributes/api/get-attributes";
 import type { VariationLevel } from "@/features/attributes/types";
 import { DataTable } from "@/components/admin/data-table/DataTable";
@@ -35,6 +36,8 @@ import {
 } from "@/features/products/validations/admin-product.schema";
 import { Select } from "@/components/ui/select";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { BulkActionBar } from "@/components/admin/BulkActionBar";
+import { useCatalogDelete } from "@/features/catalog/hooks/use-catalog-delete";
 import { FormModal } from "@/components/common/FormModal";
 import { SearchInput } from "@/components/ui/search-input";
 import { ClearFiltersButton } from "@/components/common/clear-filters-button";
@@ -56,8 +59,17 @@ export default function AdminProductsPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  const [deleteId, setDeleteId] = useState<string | null>(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+
+  const del = useCatalogDelete({
+    endpoint: "/api/admin/products/bulk-delete",
+    itemLabel: "Product",
+    pluralLabel: "Products",
+    impactInfo: "If deleted, all related styles and variants will also be deleted.",
+    onDeleted: async () => {
+      await syncAfterMutation(true);
+    },
+  });
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] =
@@ -333,7 +345,7 @@ export default function AdminProductsPage() {
             <Button
               variant="ghost"
               size="icon"
-              onClick={() => setDeleteId(row.original.id)}
+              onClick={() => del.openSingleDelete(row.original.id, row.original.name)}
               title="Delete Product"
             >
               <Trash2 className="h-4 w-4 text-[var(--color-error-600)]" />
@@ -452,10 +464,20 @@ export default function AdminProductsPage() {
             }}
           />
 
-          <div className="mt-6 flex-1 min-h-0 flex flex-col">
+          <div className="mt-6 flex-1 min-h-0 flex flex-col gap-3">
+            <BulkActionBar
+              selectedCount={del.selectedIds.length}
+              onClear={del.clearSelection}
+              onDelete={del.openBulkDelete}
+              isDeleting={del.isDeleting}
+            />
             <DataTable
               columns={columns}
               data={products}
+              selectable
+              getRowId={(r) => r.id}
+              selectedIds={del.selectedIds}
+              onSelectedIdsChange={del.setSelectedIds}
               pageSize={pageSize}
               pageSizeOptions={[10, 20, 30, 50]}
               page={data?.meta?.page ?? page}
@@ -614,7 +636,7 @@ export default function AdminProductsPage() {
           };
         }}
         schema={createAdminProductSchema}
-        createRow={(payload) => createMutation.mutateAsync(payload)}
+        createRow={(payload) => createAdminProduct(payload)}
         onImported={() => {
           refetch();
           refetchCounts();
@@ -773,27 +795,7 @@ export default function AdminProductsPage() {
       </FormModal>
 
       {/* DELETE DIALOG */}
-      <ConfirmDialog
-        open={!!deleteId}
-        onClose={() => setDeleteId(null)}
-        onConfirm={async () => {
-          if (deleteId) {
-            try {
-              await deleteMutation.mutateAsync(deleteId);
-              toast.success("Product deleted", "The product was removed successfully.");
-              setDeleteId(null);
-              await syncAfterMutation(true);
-            } catch (err: any) {
-              toast.error("Failed to delete product", err?.message || "Please try again.");
-            }
-          }
-        }}
-        title="Delete Product"
-        description="Are you sure you want to delete this product? This action cannot be undone."
-        confirmText="Delete"
-        variant="destructive"
-        isLoading={deleteMutation.isPending}
-      />
+      <ConfirmDialog {...del.confirmProps} />
     </div>
   );
 }
