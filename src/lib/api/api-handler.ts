@@ -134,7 +134,7 @@ export function createApiHandler(
       options.rateLimit === false ? null : options.rateLimit || DEFAULT_RATE_LIMIT;
 
     if (rateLimitConfig) {
-      const key = `${request.nextUrl.pathname}:${getClientIp(request)}`;
+      const key = `${method}:${request.nextUrl.pathname}:${getClientIp(request)}`;
       const result = checkRateLimit(key, rateLimitConfig);
 
       if (!result.allowed) {

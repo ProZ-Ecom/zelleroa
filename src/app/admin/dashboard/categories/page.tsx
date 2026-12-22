@@ -14,6 +14,7 @@ import {
   useCreateCategory,
   useUpdateCategory,
 } from "@/features/categories/hooks";
+import { createCategory } from "@/features/categories/api/get-categories";
 import { getImageUrl } from "@/lib/utils";
 import { AdminPageHeader, AdminContent } from "@/components/admin/AdminPageHeader";
 import { AdminTableSkeleton } from "@/components/admin/AdminTableSkeleton";
@@ -25,6 +26,8 @@ import { NoImagePlaceholder } from "@/components/common/NoImagePlaceholder";
 import { MissingImageBanner } from "@/components/common/MissingImageBanner";
 import { createAdminCategorySchema } from "@/features/categories/validations/admin-category.schema";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { BulkActionBar } from "@/components/admin/BulkActionBar";
+import { useCatalogDelete } from "@/features/catalog/hooks/use-catalog-delete";
 import { SearchInput } from "@/components/ui/search-input";
 import { DataTable } from "@/components/admin/data-table/DataTable";
 import { Upload, Plus, Pencil, Trash2 } from "lucide-react";
@@ -36,7 +39,6 @@ export default function AdminCategoriesPage() {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const [deleteId, setDeleteId] = useState<number | null>(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
@@ -60,10 +62,27 @@ export default function AdminCategoriesPage() {
 
   const createMutation = useCreateCategory();
   const updateMutation = useUpdateCategory();
-  const deleteMutation = useDeleteCategory();
 
   const categories = data?.success && data.data ? data.data : [];
   const totalItems = data?.meta?.total ?? categories.length;
+
+  const del = useCatalogDelete({
+    endpoint: "/api/admin/categories/bulk-delete",
+    itemLabel: "Category",
+    pluralLabel: "Categories",
+    impactInfo: "If deleted, all related products, styles, and variants will also be deleted.",
+    onDeleted: async (deletedCount) => {
+      if (categories.length <= deletedCount && page > 1) {
+        setPage(page - 1);
+      }
+      refetch();
+      const countsRes = await refetchCounts();
+      if (onlyMissingImage && (countsRes.data?.withoutImage ?? 0) === 0) {
+        setOnlyMissingImage(false);
+        setPage(1);
+      }
+    },
+  });
   const totalPages =
     data?.meta?.totalPages ?? Math.max(1, Math.ceil(totalItems / pageSize));
 
@@ -150,7 +169,7 @@ export default function AdminCategoriesPage() {
             size="icon"
             aria-label="Delete category"
             className="rounded-xl hover:bg-red-50"
-            onClick={() => setDeleteId(row.original.id)}
+            onClick={() => del.openSingleDelete(String(row.original.id), row.original.name)}
           >
             <Trash2 className="h-4 w-4 text-[var(--color-error-600)]" />
           </Button>
@@ -267,10 +286,20 @@ export default function AdminCategoriesPage() {
             }}
           />
 
-          <div className="mt-6 flex-1 min-h-0 flex flex-col">
+          <div className="mt-6 flex-1 min-h-0 flex flex-col gap-3">
+            <BulkActionBar
+              selectedCount={del.selectedIds.length}
+              onClear={del.clearSelection}
+              onDelete={del.openBulkDelete}
+              isDeleting={del.isDeleting}
+            />
             <DataTable
               columns={columns}
               data={categories}
+              selectable
+              getRowId={(r) => String(r.id)}
+              selectedIds={del.selectedIds}
+              onSelectedIdsChange={del.setSelectedIds}
               pageSize={pageSize}
               pageSizeOptions={[10, 20, 30, 50]}
               page={data?.meta?.page ?? page}
@@ -289,35 +318,7 @@ export default function AdminCategoriesPage() {
         </div>
       </AdminContent>
 
-      <ConfirmDialog
-        open={!!deleteId}
-        onClose={() => setDeleteId(null)}
-        onConfirm={async () => {
-          if (deleteId) {
-            try {
-              await deleteMutation.mutateAsync(deleteId);
-              toast.success("Category deleted", "The category was removed successfully.");
-              setDeleteId(null);
-              if (categories.length === 1 && page > 1) {
-                setPage(page - 1);
-              }
-              refetch();
-              const countsRes = await refetchCounts();
-              if (onlyMissingImage && (countsRes.data?.withoutImage ?? 0) === 0) {
-                setOnlyMissingImage(false);
-                setPage(1);
-              }
-            } catch (err: any) {
-              toast.error("Failed to delete category", err?.message || "Please try again.");
-            }
-          }
-        }}
-        title="Delete Category"
-        description="Are you sure you want to delete this category? This action cannot be undone."
-        confirmText="Delete"
-        variant="destructive"
-        isLoading={deleteMutation.isPending}
-      />
+      <ConfirmDialog {...del.confirmProps} />
       <ExcelImportDialog
         open={isImportOpen}
         onClose={() => setIsImportOpen(false)}
@@ -338,7 +339,7 @@ export default function AdminCategoriesPage() {
           parentId: null,
         })}
         schema={createAdminCategorySchema}
-        createRow={(payload) => createMutation.mutateAsync(payload)}
+        createRow={(payload) => createCategory(payload)}
         onImported={() => {
           refetch();
           refetchCounts();

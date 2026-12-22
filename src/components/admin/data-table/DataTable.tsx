@@ -43,6 +43,14 @@ interface DataTableProps<TData, TValue> {
   onExport?: () => void | Promise<void>;
   /** Indicates whether custom export is currently running. */
   isExporting?: boolean;
+  /** Enable row selection checkboxes for bulk actions. */
+  selectable?: boolean;
+  /** Stable row identifier used when `selectable` is enabled. */
+  getRowId?: (row: TData, index: number) => string;
+  /** Controlled selected row IDs. */
+  selectedIds?: string[];
+  /** Callback invoked when selected row IDs change. */
+  onSelectedIdsChange?: (ids: string[]) => void;
 }
 
 function DataTable<TData, TValue>({
@@ -64,6 +72,10 @@ function DataTable<TData, TValue>({
   exportFileName,
   onExport,
   isExporting = false,
+  selectable = false,
+  getRowId,
+  selectedIds,
+  onSelectedIdsChange,
 }: DataTableProps<TData, TValue>) {
   const [internalPageSize, setInternalPageSize] = React.useState<number>(
     controlledPageSize ?? 10
@@ -112,23 +124,80 @@ function DataTable<TData, TValue>({
     return data.slice(startIndex, startIndex + effectivePageSize);
   }, [data, isServerSide, effectivePage, effectivePageSize]);
 
+  const effectiveRowSelection = React.useMemo(() => {
+    if (!selectedIds) return rowSelection;
+    const map: Record<string, boolean> = {};
+    for (const id of selectedIds) map[id] = true;
+    return map;
+  }, [selectedIds, rowSelection]);
+
+  const effectiveColumns = React.useMemo<ColumnDef<TData, TValue>[]>(() => {
+    if (!selectable) return columns;
+    const selectCol: ColumnDef<TData, TValue> = {
+      id: "__select__",
+      enableSorting: false,
+      enableHiding: false,
+      meta: {
+        align: "center",
+        headerClassName: "w-11 px-2 sm:px-3",
+        cellClassName: "w-11 px-2 sm:px-3",
+      },
+      header: ({ table: t }) => (
+        <div className="flex items-center justify-center" onClick={(e) => e.stopPropagation()}>
+          <input
+            type="checkbox"
+            aria-label="Select all rows on this page"
+            checked={t.getIsAllPageRowsSelected()}
+            ref={(el) => {
+              if (el) el.indeterminate = t.getIsSomePageRowsSelected() && !t.getIsAllPageRowsSelected();
+            }}
+            onChange={t.getToggleAllPageRowsSelectedHandler()}
+            className="h-4 w-4 rounded border-stone-500 accent-[#D4AF37] cursor-pointer"
+          />
+        </div>
+      ),
+      cell: ({ row }) => (
+        <div className="flex items-center justify-center" onClick={(e) => e.stopPropagation()}>
+          <input
+            type="checkbox"
+            aria-label="Select row"
+            checked={row.getIsSelected()}
+            disabled={!row.getCanSelect()}
+            onChange={row.getToggleSelectedHandler()}
+            className="h-4 w-4 rounded border-neutral-300 accent-stone-900 cursor-pointer"
+          />
+        </div>
+      ),
+    };
+    return [selectCol, ...columns];
+  }, [selectable, columns]);
+
   const table = useReactTable({
     data: paginatedData,
-    columns,
+    columns: effectiveColumns,
+    ...(getRowId ? { getRowId } : {}),
+    enableRowSelection: selectable,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
     onSortingChange: setSorting,
     onColumnFiltersChange: setColumnFilters,
     onColumnVisibilityChange: setColumnVisibility,
-    onRowSelectionChange: setRowSelection,
+    onRowSelectionChange: (updater) => {
+      const next = typeof updater === "function" ? updater(effectiveRowSelection) : updater;
+      if (onSelectedIdsChange) {
+        onSelectedIdsChange(Object.keys(next).filter((k) => next[k]));
+      } else {
+        setRowSelection(next);
+      }
+    },
     onGlobalFilterChange: setGlobalFilter,
 
     state: {
       sorting,
       columnFilters,
       columnVisibility,
-      rowSelection,
+      rowSelection: effectiveRowSelection,
       globalFilter,
     },
   });

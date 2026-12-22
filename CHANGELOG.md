@@ -75,5 +75,11 @@ Date : 12-12-2026
 Date : 19-12-2026
 
    -Bulk import row limit has been changed
+
+##Version 1.1.0
+
+Date : 22-12-2026
+
+   -Bulk delete option added for catalog module
   
 

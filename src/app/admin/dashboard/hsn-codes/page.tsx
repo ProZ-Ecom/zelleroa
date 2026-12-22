@@ -8,6 +8,7 @@ import {
   useUpdateHsnCode,
   useDeleteHsnCode,
 } from "@/features/hsn-codes/hooks";
+import { createHsnCode } from "@/features/hsn-codes/api/get-hsn-codes";
 import { useGstRates } from "@/features/gst-rates/hooks/use-gst-rates";
 import { DataTable } from "@/components/admin/data-table/DataTable";
 import {
@@ -254,7 +255,7 @@ export default function AdminHsnCodesPage() {
           return { code: row.code, description: row.description, gstRateId: gst.id };
         }}
         schema={createAdminHsnCodeSchema}
-        createRow={(payload) => createMutation.mutateAsync(payload)}
+        createRow={(payload) => createHsnCode(payload)}
         onImported={() => refetch()}
       />
 
