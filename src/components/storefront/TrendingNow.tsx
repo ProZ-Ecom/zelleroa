@@ -15,8 +15,40 @@ import { styleHref } from "@/features/customers/utils/style-href";
  */
 export function TrendingNow() {
   const [selectedCategoryId, setSelectedCategoryId] = React.useState<string | null>(null);
+  const [visibleCategoryCount, setVisibleCategoryCount] = React.useState(0);
+  const categoryBarRef = React.useRef<HTMLDivElement>(null);
+  const allButtonMeasureRef = React.useRef<HTMLButtonElement>(null);
+  const categoryMeasureRefs = React.useRef(new Map<string, HTMLButtonElement>());
 
   const { data: categoryTree = [] } = useCategoryTree();
+
+  React.useEffect(() => {
+    const bar = categoryBarRef.current;
+    if (!bar) return;
+
+    const updateVisibleCount = () => {
+      const availableWidth = bar.clientWidth;
+      const allWidth = allButtonMeasureRef.current?.offsetWidth ?? 0;
+      const gap = 8;
+      let usedWidth = allWidth;
+      let count = 0;
+
+      for (const category of categoryTree) {
+        const buttonWidth = categoryMeasureRefs.current.get(category.id)?.offsetWidth ?? 0;
+        const nextWidth = gap + buttonWidth;
+        if (usedWidth + nextWidth > availableWidth) break;
+        usedWidth += nextWidth;
+        count += 1;
+      }
+
+      setVisibleCategoryCount((current) => (current === count ? current : count));
+    };
+
+    updateVisibleCount();
+    const observer = new ResizeObserver(updateVisibleCount);
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, [categoryTree]);
 
   const selectedCategory = React.useMemo(
     () => categoryTree.find((c) => c.id === selectedCategoryId),
@@ -62,32 +94,62 @@ export function TrendingNow() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setSelectedCategoryId(null)}
-              className={`rounded-md px-4 py-2 text-xs font-bold uppercase tracking-wide transition-colors ${
-                selectedCategoryId === null
-                  ? "bg-theme-primary text-white"
-                  : "bg-theme-primary-light text-theme-primary hover:bg-theme-primary/20"
-              }`}
+          <div ref={categoryBarRef} className="relative flex w-full min-w-0 justify-end xl:w-auto xl:flex-1">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute left-0 top-0 flex w-max gap-2 whitespace-nowrap opacity-0"
             >
-              All
-            </button>
-            {categoryTree.map((root) => (
               <button
-                key={root.id}
+                ref={allButtonMeasureRef}
+                tabIndex={-1}
                 type="button"
-                onClick={() => setSelectedCategoryId(root.id)}
+                className="rounded-md px-4 py-2 text-xs font-bold uppercase tracking-wide"
+              >
+                All
+              </button>
+              {categoryTree.map((root) => (
+                <button
+                  key={`measure-${root.id}`}
+                  ref={(element) => {
+                    if (element) categoryMeasureRefs.current.set(root.id, element);
+                    else categoryMeasureRefs.current.delete(root.id);
+                  }}
+                  tabIndex={-1}
+                  type="button"
+                  className="rounded-md px-4 py-2 text-xs font-bold uppercase tracking-wide"
+                >
+                  {root.name}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex max-w-full items-center justify-end gap-2 overflow-hidden whitespace-nowrap">
+              <button
+                type="button"
+                onClick={() => setSelectedCategoryId(null)}
                 className={`rounded-md px-4 py-2 text-xs font-bold uppercase tracking-wide transition-colors ${
-                  selectedCategoryId === root.id
+                  selectedCategoryId === null
                     ? "bg-theme-primary text-white"
                     : "bg-theme-primary-light text-theme-primary hover:bg-theme-primary/20"
                 }`}
               >
-                {root.name}
+                All
               </button>
-            ))}
+              {categoryTree.slice(0, visibleCategoryCount).map((root) => (
+                <button
+                  key={root.id}
+                  type="button"
+                  onClick={() => setSelectedCategoryId(root.id)}
+                  className={`rounded-md px-4 py-2 text-xs font-bold uppercase tracking-wide transition-colors ${
+                    selectedCategoryId === root.id
+                      ? "bg-theme-primary text-white"
+                      : "bg-theme-primary-light text-theme-primary hover:bg-theme-primary/20"
+                  }`}
+                >
+                  {root.name}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
