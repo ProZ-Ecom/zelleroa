@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { PolicyLayout } from "@/components/storefront/policy/PolicyLayout";
+import { PolicyLayout, PolicyContactCard } from "@/components/storefront/policy/PolicyLayout";
 import { Lock } from "lucide-react";
 import { constructMetadata } from "@/lib/seo";
 
@@ -312,26 +312,19 @@ export default function PrivacyPolicyPage() {
         <p className="text-neutral-700 leading-relaxed">
           If you have questions, concerns, requests, or complaints regarding this Privacy Policy or the handling of your personal information, please contact:
         </p>
-        <div className="rounded-xl border border-[var(--theme-border,#EBE0D0)] bg-[var(--theme-surface-alt,#FCF7EE)] p-5 mt-4 space-y-2">
-          <p className="font-semibold text-neutral-900">Zellora</p>
-          <p className="text-sm text-neutral-700">
-            <strong>Email:</strong> [Insert privacy/support email]
-          </p>
-          <p className="text-sm text-neutral-700">
-            <strong>Phone:</strong> [Insert official phone number]
-          </p>
-          <p className="text-sm text-neutral-700">
+        <PolicyContactCard>
+          {/* <p className="text-sm text-neutral-700">
             <strong>Address:</strong> [Insert registered/business address]
-          </p>
-          <div className="pt-2 mt-2 border-t border-[var(--theme-border,#EBE0D0)]">
+          </p> */}
+          {/* <div className="pt-2 mt-2 border-t border-[var(--theme-border,#EBE0D0)]">
             <p className="text-sm text-neutral-700">
               <strong>Grievance Officer:</strong> [Insert name/designation if applicable]
             </p>
             <p className="text-sm text-neutral-700">
               <strong>Grievance Email:</strong> [Insert grievance email]
             </p>
-          </div>
-        </div>
+          </div> */}
+        </PolicyContactCard>
         <p className="text-neutral-700 leading-relaxed pt-2">
           We will handle privacy-related requests and complaints in accordance with applicable law.
         </p>

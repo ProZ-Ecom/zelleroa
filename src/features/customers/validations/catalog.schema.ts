@@ -21,7 +21,7 @@ export const customerCategoryListSchema = z
     page: z.number().int().min(1).optional().default(1),
     pageSize: z.number().int().min(1).max(500).optional().default(20),
     search: z.string().trim().optional(),
-    sortBy: z.enum(["name", "createdAt"]).optional().default("name"),
+    sortBy: z.enum(["name", "createdAt", "sortOrder"]).optional().default("name"),
     sortOrder: z.enum(["asc", "desc"]).optional().default("asc"),
   })
   .strict();
@@ -39,7 +39,6 @@ export const customerProductListSchema = z
     minPrice: z.number().min(0, "minPrice cannot be negative").optional().nullable(),
     maxPrice: z.number().min(0, "maxPrice cannot be negative").optional().nullable(),
     inStock: z.boolean().optional(),
-    vegType: z.enum(["veg", "non_veg", "nonveg", "vegan", "na"]).optional(),
     /** Filtering by a specific audience also includes unisex products. */
     gender: z.enum(["men", "women", "kids", "unisex"]).optional(),
     sortBy: z.enum(["name", "price", "createdAt"]).optional().default("createdAt"),
@@ -107,7 +106,6 @@ export const customerGlobalVariantListSchema = z
     minPrice: z.number().min(0, "minPrice cannot be negative").optional().nullable(),
     maxPrice: z.number().min(0, "maxPrice cannot be negative").optional().nullable(),
     inStock: z.boolean().optional(),
-    vegType: z.enum(["veg", "non_veg", "nonveg", "vegan", "na"]).optional(),
     /** Filtering by a specific audience also includes unisex products. */
     gender: z.enum(["men", "women", "kids", "unisex"]).optional(),
     sortBy: z

@@ -229,10 +229,9 @@ export function PurchaseOrderForm({ initial, isLoading, submitLabel, mode = "dra
           </button>
         </div>
         <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
           <Input
             ref={searchRef}
-            className="pl-9"
+            leftIcon={<Search className="h-4 w-4" />}
             placeholder="Search by product name or SKU..."
             value={search}
             onChange={(e) => {

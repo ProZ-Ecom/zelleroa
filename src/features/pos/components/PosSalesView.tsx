@@ -11,17 +11,16 @@ import {
   Loader2,
   Printer,
   RefreshCw,
-  Search,
   ShoppingBag,
   Smartphone,
   Store,
-  X,
   XCircle,
 } from "lucide-react";
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { AdminTableSkeleton } from "@/components/admin/AdminTableSkeleton";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SearchInput } from "@/components/ui/search-input";
 import { TablePagination } from "@/components/admin/data-table/TablePagination";
 import { Select, type SelectOption } from "@/components/ui/select";
 import { cn, formatDateTime, formatPrice } from "@/lib/utils";
@@ -45,7 +44,7 @@ const PAYMENT_MODE_OPTIONS: SelectOption[] = [
 ];
 
 const STATUS_OPTIONS: SelectOption[] = [
-  { value: "all", label: "All Statuses" },
+  { value: "all", label: "All Status" },
   { value: "delivered", label: "Completed only" },
   { value: "cancelled", label: "Voided only" },
 ];
@@ -237,29 +236,17 @@ export function PosSalesView({ showHeader = false }: PosSalesViewProps) {
       <div className="rounded-2xl border border-neutral-200 bg-white p-3.5 shadow-xs space-y-3">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           {/* Search */}
-          <div className="relative flex-1 max-w-md">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
-            <Input
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-              placeholder="Search invoice #, order #, customer phone/name, SKU..."
-              className="pl-9 text-xs h-9"
-            />
-            {search && (
-              <button
-                onClick={() => {
-                  setSearch("");
-                  setPage(1);
-                }}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-600"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
+          <SearchInput
+            value={search}
+            onSearch={(val) => {
+              if (val === search) return;
+              setSearch(val);
+              setPage(1);
+            }}
+            placeholder="Search invoice #, order #, customer phone/name, SKU..."
+            className="flex-1 max-w-md"
+            inputClassName="h-9 sm:h-9 md:h-9 text-xs"
+          />
 
           {/* Quick Date Presets */}
           <div className="flex flex-wrap items-center gap-1.5">

@@ -26,6 +26,11 @@ import { useSubmitContact } from "../hooks/use-submit-contact";
 import { useCustomerProfile } from "@/features/customers/hooks/use-customer-profile";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
+import {
+  ORDER_CARE_EMAIL,
+  buildOrderCareMailto,
+  extractOrderNumberFromSubject,
+} from "@/constants/storefront";
 
 export interface ContactFormModalProps {
   open: boolean;
@@ -61,6 +66,11 @@ export function ContactFormModal({
 
   // Contact submit mutation
   const submitContactMutation = useSubmitContact();
+
+  const orderQueryNumber = extractOrderNumberFromSubject(initialSubject);
+  const isOrderQuery = Boolean(
+    orderQueryNumber || (initialSubject && /\border\b/i.test(initialSubject))
+  );
 
   React.useEffect(() => {
     setMounted(true);
@@ -331,6 +341,22 @@ export function ContactFormModal({
           ) : (
             /* Form View */
             <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
+              {isOrderQuery && (
+                <div className="p-3.5 rounded-xl border border-theme-border bg-theme-surface-alt flex items-start gap-2.5 text-xs text-theme-text-subtle">
+                  <Mail className="w-4 h-4 shrink-0 mt-0.5 text-theme-primary" />
+                  <p className="leading-relaxed">
+                    For direct order support
+                    {orderQueryNumber ? ` (#${orderQueryNumber})` : ""}, you can also email us at{" "}
+                    <a
+                      href={buildOrderCareMailto(orderQueryNumber)}
+                      className="font-semibold text-theme-primary hover:underline break-all"
+                    >
+                      {ORDER_CARE_EMAIL}
+                    </a>
+                    .
+                  </p>
+                </div>
+              )}
               {/* General Error Banner */}
               {generalError && (
                 <div className="p-3.5 rounded-xl bg-error-50 border border-error-200 flex items-start gap-2.5 text-error-700 text-xs sm:text-sm animate-in fade-in duration-150">

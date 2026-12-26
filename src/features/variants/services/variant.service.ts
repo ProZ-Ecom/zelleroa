@@ -30,6 +30,7 @@ import type {
   GenerateVariantsInput,
   GenerateVariantOptionInput,
   ApplyVariantRemovalsInput,
+  ImportVariantRowInput,
 } from "../validations/admin-variant.schema";
 
 function slugify(text: string): string {
@@ -112,7 +113,7 @@ type VariantUnitPriceWithRelations = {
     product_attributes: { uuid: string | null; name: string };
     attribute_values: { uuid: string | null; value: string };
   }> | null;
-  inventories?: { quantity_available: number; quantity_reserved: number } | null;
+  inventories?: { quantity_available: number } | null;
 };
 
 export function formatUnitPriceResponse(
@@ -983,7 +984,6 @@ export const variantService = {
             data: {
               variantUnitPriceId: unitPrice.id,
               quantity_available: 0,
-              quantity_reserved: 0,
               is_active: true,
               created_by: adminId,
               updated_by: adminId,
@@ -1253,6 +1253,589 @@ export const variantService = {
     });
 
     return { deactivatedVariants, deactivatedUnitPrices };
+  },
+
+  /**
+   * Bulk-import entry point for one Variant Excel row. Resolves attribute names
+   * strictly against the Style's parent Product configuration, preserves existing
+   * style_attribute_values from sibling rows, and generates missing Variant/SKU
+   * combinations (or adds pack-size unit rows when the Product has no attributes).
+   */
+  async importVariantRow(
+    data: ImportVariantRowInput,
+    adminEmail?: string
+  ): Promise<GenerateVariantsResponse> {
+    const adminId = await getAdminInternalId(adminEmail);
+
+    const style = await styleRepository.findByUuid(data.styleUuid);
+    if (!style || style.deleted_at !== null) {
+      throw ApiError.notFound("Style not found");
+    }
+
+    const unit = data.unitId
+      ? await unitRepository.findByUuid(data.unitId)
+      : (await db.product_units.findFirst({
+          where: { is_active: true, type: "count" },
+          orderBy: { id: "asc" },
+        })) ??
+        (await db.product_units.findFirst({
+          where: { is_active: true },
+          orderBy: { id: "asc" },
+        }));
+
+    if (!unit || !unit.is_active) {
+      throw ApiError.badRequest(
+        "No active unit configured to attach this SKU to - add one under Catalog > Units first"
+      );
+    }
+
+    const allConfigs = await attributeRepository.findAttributeConfigsForProduct(style.productId);
+    const configs = allConfigs.filter((c) => c.product_attributes.is_active);
+    const productName = style.product?.name || "this product";
+
+    const explicitAttrs = data.attributes ?? [];
+    const colors = data.colors ?? [];
+    const sizes = data.sizes ?? [];
+    const otherAttributes = data.otherAttributes ?? [];
+    const totalTokens =
+      explicitAttrs.length + colors.length + sizes.length + otherAttributes.length;
+
+    const itemSlug = data.slug.trim();
+    const itemSku = data.sku.trim();
+    const openingStock = data.initialStock ?? 0;
+    const styleBasePrice = Number(style.base_price ?? 0);
+    const basePrice = data.defaultPrice ?? styleBasePrice;
+
+    // Non-attributed product flow (e.g. products with no configured attributes).
+    if (configs.length === 0) {
+      if (totalTokens > 0) {
+        throw ApiError.badRequest(
+          `Product "${productName}" has no attributes configured yet. Configure Color, Size, etc. on the product first.`
+        );
+      }
+
+      const unitValue = data.unitValue ?? 1;
+      let createdVariantId: bigint | null = null;
+
+      await db.$transaction(async (tx) => {
+        const skuTaken = await tx.variantUnitPrice.findFirst({
+          where: { sku: itemSku, deleted_at: null },
+          select: { id: true },
+        });
+        if (skuTaken) {
+          throw ApiError.conflict(`SKU "${itemSku}" already exists`);
+        }
+
+        let variant = await tx.productVariant.findFirst({
+          where: { styleId: style.id, deleted_at: null, variant_attribute_values: { none: {} } },
+          select: { id: true, slug: true, out_of_stock: true },
+        });
+
+        if (variant) {
+          if (variant.slug && variant.slug.toLowerCase() !== itemSlug.toLowerCase()) {
+            throw ApiError.conflict(
+              `Item Code "${variant.slug}" already exists for this Style — use "${variant.slug}" to add another SKU row`
+            );
+          }
+          if (openingStock > 0 && variant.out_of_stock) {
+            await tx.productVariant.update({
+              where: { id: variant.id },
+              data: { out_of_stock: false, updated_by: adminId },
+            });
+          }
+        } else {
+          const slugTaken = await tx.productVariant.findFirst({
+            where: { slug: itemSlug, deleted_at: null },
+            select: { id: true },
+          });
+          if (slugTaken) {
+            throw ApiError.conflict(`An item with code "${itemSlug}" already exists`);
+          }
+
+          variant = await tx.productVariant.create({
+            data: {
+              uuid: crypto.randomUUID(),
+              styleId: style.id,
+              variant_name: style.name,
+              slug: itemSlug,
+              color_name: null,
+              color_hex: null,
+              price_adjustment: 0,
+              is_featured: data.isFeatured ?? false,
+              is_default: true,
+              isActive: data.activate !== false,
+              out_of_stock: openingStock <= 0,
+              created_by: adminId,
+              updated_by: adminId,
+            },
+            select: { id: true, slug: true, out_of_stock: true },
+          });
+        }
+
+        const existingUp = await tx.variantUnitPrice.findFirst({
+          where: {
+            variant_id: variant.id,
+            unit_id: unit.id,
+            unit_value: unitValue,
+            attribute_signature: "",
+            deleted_at: null,
+          },
+          select: { id: true },
+        });
+        if (existingUp) {
+          throw ApiError.conflict(
+            `Variant already exists for "${style.name}" with ${unitValue} ${unit.code}`
+          );
+        }
+
+        const existingAnyCount = await tx.variantUnitPrice.count({
+          where: { variant_id: variant.id, deleted_at: null },
+        });
+
+        const unitPrice = await tx.variantUnitPrice.create({
+          data: {
+            uuid: crypto.randomUUID(),
+            variant_id: variant.id,
+            unit_id: unit.id,
+            unit_value: unitValue,
+            attribute_value_id: null,
+            attribute_signature: "",
+            sku: itemSku,
+            base_price: basePrice,
+            is_default: existingAnyCount === 0,
+            isActive: true,
+            created_by: adminId,
+            updated_by: adminId,
+          },
+        });
+
+        await tx.inventory.create({
+          data: {
+            variantUnitPriceId: unitPrice.id,
+            quantity_available: 0,
+            is_active: true,
+            created_by: adminId,
+            updated_by: adminId,
+          },
+        });
+
+        if (openingStock > 0) {
+          await recordStockMovement(tx, {
+            variantUnitPriceId: unitPrice.id,
+            movementType: "ADJUSTMENT",
+            direction: "in",
+            quantity: openingStock,
+            reason: "Opening stock on variant import",
+            actorId: adminId,
+          });
+        }
+
+        createdVariantId = variant.id;
+      });
+
+      const full = createdVariantId ? await variantRepository.findById(createdVariantId) : null;
+      return {
+        created: full ? 1 : 0,
+        skipped: 0,
+        variants: full ? [formatAdminVariantResponse(full, style.uuid || data.styleUuid, style.name)] : [],
+      };
+    }
+
+    if (totalTokens === 0) {
+      throw ApiError.badRequest(
+        `Select required attribute values configured for "${productName}"`
+      );
+    }
+
+    type ConfigEntry = (typeof configs)[number];
+    type ValueEntry = ConfigEntry["product_attributes"]["values"][number];
+    const eqName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+    const findTokenMatch = (
+      pool: ConfigEntry[],
+      rawToken: string,
+      explicitAttrName?: string,
+      kindLabel = "Attribute value"
+    ): { config: ConfigEntry; value: ValueEntry } => {
+      let attrName = explicitAttrName?.trim();
+      let valName = rawToken.trim();
+      if (!attrName && valName.includes(":")) {
+        const idx = valName.indexOf(":");
+        attrName = valName.slice(0, idx).trim();
+        valName = valName.slice(idx + 1).trim();
+      }
+
+      const scopedPool = attrName
+        ? pool.filter(
+            (c) =>
+              eqName(c.product_attributes.name, attrName!) ||
+              eqName(c.product_attributes.slug, attrName!)
+          )
+        : pool;
+
+      if (attrName && scopedPool.length === 0) {
+        throw ApiError.badRequest(
+          `Attribute "${attrName}" is not configured on product "${productName}"`
+        );
+      }
+
+      const matches: Array<{ config: ConfigEntry; value: ValueEntry }> = [];
+      for (const config of scopedPool) {
+        const hit = config.product_attributes.values.find((v) => eqName(v.value, valName));
+        if (hit) matches.push({ config, value: hit });
+      }
+
+      if (matches.length === 0) {
+        throw ApiError.badRequest(
+          `${kindLabel} "${rawToken}" is not available on product "${productName}"`
+        );
+      }
+      if (matches.length > 1) {
+        const attrNames = matches.map((m) => m.config.product_attributes.name).join(" / ");
+        throw ApiError.badRequest(
+          `"${valName}" matches multiple attributes (${attrNames}); write it as Attribute: ${valName}`
+        );
+      }
+      return matches[0];
+    };
+
+    const grouped = new Map<
+      string,
+      {
+        config: ConfigEntry;
+        values: Map<string, ValueEntry>;
+      }
+    >();
+    const addMatch = ({ config, value }: { config: ConfigEntry; value: ValueEntry }) => {
+      const key = config.attribute_id.toString();
+      if (!grouped.has(key)) {
+        grouped.set(key, { config, values: new Map() });
+      }
+      grouped.get(key)!.values.set(value.id.toString(), value);
+    };
+
+    for (const sel of explicitAttrs) {
+      const config = configs.find((c) => c.product_attributes.uuid === sel.attributeId);
+      if (!config) {
+        const attr = await db.productAttribute.findFirst({
+          where: { uuid: sel.attributeId },
+          select: { name: true },
+        });
+        throw ApiError.badRequest(
+          `Attribute "${attr?.name || sel.attributeId}" is not configured on product "${productName}"`
+        );
+      }
+      const value = config.product_attributes.values.find((v) => eqName(v.value, sel.valueName));
+      if (!value) {
+        throw ApiError.badRequest(
+          `"${sel.valueName}" is not available under "${config.product_attributes.name}" for "${productName}"`
+        );
+      }
+      addMatch({ config, value });
+    }
+
+    if (colors.length > 0) {
+      const colorConfigs = configs.filter(
+        (c) => c.variation_level === "VARIANT" || c.product_attributes.type === "color"
+      );
+      if (colorConfigs.length === 0) {
+        throw ApiError.badRequest(`No Color attribute is configured on product "${productName}"`);
+      }
+      for (const token of colors) {
+        addMatch(findTokenMatch(colorConfigs, token, undefined, "Color"));
+      }
+    }
+
+    if (sizes.length > 0) {
+      const namedSizeConfigs = configs.filter(
+        (c) =>
+          c.variation_level === "SKU" &&
+          (/size/i.test(c.product_attributes.name) || /size/i.test(c.product_attributes.slug))
+      );
+      const skuConfigs =
+        namedSizeConfigs.length > 0
+          ? namedSizeConfigs
+          : configs.filter(
+              (c) => c.variation_level === "SKU" && c.product_attributes.type !== "color"
+            );
+      if (skuConfigs.length === 0) {
+        throw ApiError.badRequest(`No Size/SKU attribute is configured on product "${productName}"`);
+      }
+      for (const token of sizes) {
+        addMatch(findTokenMatch(skuConfigs, token, undefined, "Size"));
+      }
+    }
+
+    for (const token of otherAttributes) {
+      addMatch(
+        findTokenMatch(configs, token.valueName, token.attributeName, "Attribute value")
+      );
+    }
+
+    // Enforce Product-configured attribute rules (same as VariantForm + VariantUnitPriceList):
+    // required attributes (is_required) and every SKU-axis attribute must have a value.
+    for (const config of configs) {
+      const entry = grouped.get(config.attribute_id.toString());
+      const hasVal = Boolean(entry && entry.values.size > 0);
+      if (config.is_required && !hasVal) {
+        throw ApiError.badRequest(
+          `${config.product_attributes.name} is required for "${productName}"`
+        );
+      }
+      if (
+        config.variation_level === "SKU" &&
+        config.product_attributes.values.length > 0 &&
+        !hasVal
+      ) {
+        throw ApiError.badRequest(
+          `Please select a ${config.product_attributes.name} for "${productName}"`
+        );
+      }
+    }
+
+    for (const { config, values } of grouped.values()) {
+      if (values.size > 1 && !config.product_attributes.multiple_selection) {
+        throw ApiError.badRequest(
+          `Only one value can be selected for "${config.product_attributes.name}"`
+        );
+      }
+    }
+
+    type ResolvedAttrValue = {
+      attributeId: bigint;
+      attributeName: string;
+      isColor: boolean;
+      valueId: bigint;
+      value: string;
+      colorHex: string | null;
+      sortOrder: number;
+    };
+
+    const variantValues: ResolvedAttrValue[] = [];
+    const skuValues: ResolvedAttrValue[] = [];
+
+    for (const { config, values } of grouped.values()) {
+      const level = config.variation_level ?? "SKU";
+      if (level === "INFO") continue;
+      if (values.size > 1) {
+        throw ApiError.badRequest(
+          `Select a single value for "${config.product_attributes.name}" per Excel row (each row maps to one SKU)`
+        );
+      }
+      const val = [...values.values()][0];
+      const item: ResolvedAttrValue = {
+        attributeId: config.attribute_id,
+        attributeName: config.product_attributes.name,
+        isColor: config.product_attributes.type === "color",
+        valueId: val.id,
+        value: val.value,
+        colorHex: val.color_hex,
+        sortOrder: config.sort_order ?? 0,
+      };
+      if (level === "VARIANT") {
+        variantValues.push(item);
+      } else {
+        skuValues.push(item);
+      }
+    }
+
+    variantValues.sort(
+      (a, b) => a.sortOrder - b.sortOrder || (a.valueId < b.valueId ? -1 : 1)
+    );
+    if (skuValues.length > MAX_SKU_AXIS_ATTRIBUTES) {
+      throw ApiError.badRequest(
+        `A stock row can carry at most ${MAX_SKU_AXIS_ATTRIBUTES} SKU attributes; this product has ${skuValues.length}.`
+      );
+    }
+
+    const colorKey = variantValues
+      .map((v) => v.valueId.toString())
+      .sort()
+      .join(",");
+    const signature = buildAttributeSignature(skuValues.map((v) => v.valueId));
+
+    let targetVariantId: bigint | null = null;
+
+    await db.$transaction(async (tx) => {
+      // 1. Check SKU uniqueness upfront.
+      const skuTaken = await tx.variantUnitPrice.findFirst({
+        where: { sku: itemSku, deleted_at: null },
+        select: { id: true },
+      });
+      if (skuTaken) {
+        throw ApiError.conflict(`SKU "${itemSku}" already exists`);
+      }
+
+      // 2. Keep style_attribute_values in sync without wiping sibling selections.
+      for (const { config, values } of grouped.values()) {
+        const valueIds = [...values.values()].map((v) => v.id);
+        if (!config.product_attributes.multiple_selection) {
+          await tx.style_attribute_values.deleteMany({
+            where: { style_id: style.id, attribute_id: config.attribute_id },
+          });
+        }
+        await tx.style_attribute_values.createMany({
+          data: valueIds.map((attributeValueId) => ({
+            style_id: style.id,
+            attribute_id: config.attribute_id,
+            attribute_value_id: attributeValueId,
+          })),
+          skipDuplicates: true,
+        });
+      }
+
+      // 3. Find or create ProductVariant for this (Style, VARIANT-axis combination).
+      const existingVariants = await tx.productVariant.findMany({
+        where: { styleId: style.id, deleted_at: null },
+        select: {
+          id: true,
+          slug: true,
+          out_of_stock: true,
+          variant_attribute_values: { select: { attribute_value_id: true } },
+          variant_unit_prices: {
+            where: { deleted_at: null },
+            select: { attribute_signature: true },
+          },
+        },
+      });
+
+      const existingVariant = existingVariants.find(
+        (v) =>
+          v.variant_attribute_values
+            .map((x) => x.attribute_value_id.toString())
+            .sort()
+            .join(",") === colorKey
+      );
+
+      let variantId: bigint;
+      if (existingVariant) {
+        if (
+          existingVariant.slug &&
+          existingVariant.slug.toLowerCase() !== itemSlug.toLowerCase()
+        ) {
+          throw ApiError.conflict(
+            `Item Code "${existingVariant.slug}" already exists for this variation — use "${existingVariant.slug}" to add another SKU row`
+          );
+        }
+        if (
+          existingVariant.variant_unit_prices.some((up) => up.attribute_signature === signature)
+        ) {
+          throw ApiError.conflict(`Selected variation combination already exists for "${style.name}"`);
+        }
+        variantId = existingVariant.id;
+        if (openingStock > 0 && existingVariant.out_of_stock) {
+          await tx.productVariant.update({
+            where: { id: variantId },
+            data: { out_of_stock: false, updated_by: adminId },
+          });
+        }
+      } else {
+        const slugTaken = await tx.productVariant.findFirst({
+          where: { slug: itemSlug, deleted_at: null },
+          select: { id: true },
+        });
+        if (slugTaken) {
+          throw ApiError.conflict(`An item with code "${itemSlug}" already exists`);
+        }
+
+        const variantName = variantValues.length
+          ? variantValues.map((v) => v.value).join(" / ")
+          : style.name;
+        const colorEntry = variantValues.find((v) => v.isColor) ?? variantValues[0];
+
+        const created = await tx.productVariant.create({
+          data: {
+            uuid: crypto.randomUUID(),
+            styleId: style.id,
+            variant_name: variantName,
+            slug: itemSlug,
+            color_name: colorEntry?.value ?? null,
+            color_hex: colorEntry?.colorHex ?? null,
+            price_adjustment: 0,
+            is_featured: data.isFeatured ?? false,
+            is_default: variantValues.length === 0,
+            isActive: data.activate !== false,
+            out_of_stock: openingStock <= 0,
+            created_by: adminId,
+            updated_by: adminId,
+          },
+        });
+
+        if (variantValues.length > 0) {
+          await tx.variant_attribute_values.createMany({
+            data: variantValues.map((v) => ({
+              variant_id: created.id,
+              attribute_id: v.attributeId,
+              attribute_value_id: v.valueId,
+            })),
+          });
+        }
+
+        variantId = created.id;
+      }
+
+      const existingCount = await tx.variantUnitPrice.count({
+        where: { variant_id: variantId, deleted_at: null },
+      });
+      const sizeEntry = primarySkuValue(skuValues);
+
+      const unitPrice = await tx.variantUnitPrice.create({
+        data: {
+          uuid: crypto.randomUUID(),
+          variant_id: variantId,
+          unit_id: unit.id,
+          unit_value: 1,
+          attribute_value_id: sizeEntry?.valueId ?? null,
+          attribute_signature: signature,
+          sku: itemSku,
+          base_price: basePrice,
+          is_default: existingCount === 0,
+          isActive: true,
+          created_by: adminId,
+          updated_by: adminId,
+        },
+      });
+
+      if (skuValues.length > 0) {
+        await tx.variant_unit_price_attribute_values.createMany({
+          data: skuValues.map((v) => ({
+            variant_unit_price_id: unitPrice.id,
+            attribute_id: v.attributeId,
+            attribute_value_id: v.valueId,
+          })),
+        });
+      }
+
+      await tx.inventory.create({
+        data: {
+          variantUnitPriceId: unitPrice.id,
+          quantity_available: 0,
+          is_active: true,
+          created_by: adminId,
+          updated_by: adminId,
+        },
+      });
+
+      if (openingStock > 0) {
+        await recordStockMovement(tx, {
+          variantUnitPriceId: unitPrice.id,
+          movementType: "ADJUSTMENT",
+          direction: "in",
+          quantity: openingStock,
+          reason: "Opening stock on variant import",
+          actorId: adminId,
+        });
+      }
+
+      targetVariantId = variantId;
+    });
+
+    const full = targetVariantId ? await variantRepository.findById(targetVariantId) : null;
+    return {
+      created: full ? 1 : 0,
+      skipped: 0,
+      variants: full ? [formatAdminVariantResponse(full, style.uuid || data.styleUuid, style.name)] : [],
+    };
   },
 };
 

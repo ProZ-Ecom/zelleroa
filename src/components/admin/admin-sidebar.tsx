@@ -77,7 +77,7 @@ const sidebarItems: SidebarItem[] = [
       { label: "Orders", href: "/admin/dashboard/orders", icon: ShoppingCart },
       { label: "POS Sales", href: "/admin/dashboard/orders/pos", icon: Store },
       { label: "Return Requests", href: "/admin/dashboard/orders/returns", icon: Undo2 },
-      // { label: "Bulk Orders", href: "/admin/dashboard/bulk-orders", icon: PackagePlus },
+      { label: "Bulk Orders", href: "/admin/dashboard/bulk-orders", icon: PackagePlus },
       { label: "Customers", href: "/admin/dashboard/customers", icon: Users },
       { label: "Deliveries", href: "/admin/dashboard/delivery", icon: Truck },
     ],
@@ -143,6 +143,7 @@ const sidebarItems: SidebarItem[] = [
       { label: "Coupons", href: "/admin/dashboard/coupons", icon: Tag },
       { label: "Offers", href: "/admin/dashboard/offers", icon: Star },
       { label: "Banners", href: "/admin/dashboard/banners", icon: ImageIcon },
+      { label: "Newsletter", href: "/admin/dashboard/newsletter", icon: Mail },
     ],
   },
   {
@@ -489,10 +490,10 @@ function SidebarFooter({ collapsed }: { collapsed?: boolean }) {
         </div>
       )}
       <div className={cn("gap-1", collapsed ? "flex flex-col" : "grid grid-cols-2")}>
+        {/* Navigate in the same browser tab (no target="_blank") so Chrome/Edge PWA link capturing doesn't launch the standalone app window. */}
         <Link
           href="/"
-          target="_blank"
-          rel="noopener noreferrer"
+          prefetch={false}
           title="View Store"
           className={actionBase}
         >

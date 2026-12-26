@@ -1,5 +1,6 @@
 export {
   useCategories,
+  useCategoriesCount,
   useCategory,
   useCustomerCategories,
   useCustomerCategory,

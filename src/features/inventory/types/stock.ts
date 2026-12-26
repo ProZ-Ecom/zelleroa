@@ -19,7 +19,7 @@ export interface StockItemLabel {
 
 export interface StockRow extends StockItemLabel {
   available: number;
-  reserved: number;
+  sold: number;
   reorderLevel: number;
   threshold: number;
   status: StockStatus;
@@ -74,7 +74,7 @@ export interface InventoryDashboard {
   totalProducts: number;
   totalVariants: number;
   totalAvailableStock: number;
-  totalReservedStock: number;
+  totalSoldStock: number;
   inStockItems: number;
   lowStockItems: number;
   outOfStockItems: number;

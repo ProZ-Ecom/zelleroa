@@ -31,6 +31,7 @@ import { OrderRequestsPanel } from "@/features/returns/components/OrderRequestsP
 import { OrderTimeline } from "@/features/returns/components/OrderTimeline";
 import type { OrderDetailResponse, OrderDetail } from "../types";
 import { WriteReviewModal, type ReviewTargetItem } from "@/features/reviews/components/WriteReviewModal";
+import { ORDER_CARE_EMAIL, buildOrderCareMailto } from "@/constants/storefront";
 
 function toReviewTarget(it: any): ReviewTargetItem {
   return {
@@ -540,7 +541,7 @@ export function OrderDetailView({
                 <dl className="p-4 text-xs grid grid-cols-2 gap-x-3 gap-y-2">
                   <dt className="text-theme-text-muted">Order source</dt>
                   <dd className="font-semibold text-theme-text-primary text-right">
-                    {({ CUSTOMER_DIRECT: "Customer Direct", AGENT_PLACED_FOR_CUSTOMER: "Agent Placed", AGENT_OWN: "Agent Own", POS: "Counter (POS)" } as Record<string, string>)[order.referral.orderSource] ?? order.referral.orderSource}
+                    {({ CUSTOMER_DIRECT: "Customer Direct", AGENT_PLACED_FOR_CUSTOMER: "Agent Placed", AGENT_OWN: "Agent Own", POS: "Counter (POS)", BULK_ORDER: "Bulk Order" } as Record<string, string>)[order.referral.orderSource] ?? order.referral.orderSource}
                   </dd>
                   <dt className="text-theme-text-muted">Ordered by</dt>
                   <dd className="font-semibold text-theme-text-primary text-right">{order.referral.orderedByName ?? "—"}</dd>
@@ -841,8 +842,8 @@ export function OrderDetailView({
           )}
         </div>
 
-        {/* Sidebar: Order Totals Summary (Sticky) */}
-        <div className={readOnly ? "lg:sticky lg:top-2" : "sticky top-24"}>
+        {/* Sidebar: Order Totals Summary & Order Support (Sticky) */}
+        <div className={readOnly ? "lg:sticky lg:top-2" : "sticky top-24 space-y-4"}>
           <div className="rounded-2xl border border-theme-border bg-theme-surface shadow-2xs overflow-hidden">
             <div className="bg-theme-surface-alt border-b border-theme-border-subtle px-5 py-3.5">
               <h2 className="text-sm sm:text-base font-bold text-theme-text-primary">
@@ -862,6 +863,36 @@ export function OrderDetailView({
               />
             </div>
           </div>
+
+          {!readOnly && (
+            <div className="rounded-2xl border border-theme-border bg-theme-surface shadow-2xs overflow-hidden">
+              <div className="bg-theme-surface-alt border-b border-theme-border-subtle px-5 py-3 flex items-center gap-2">
+                <Mail className="h-4 w-4 text-theme-secondary" />
+                <h3 className="text-sm font-bold text-theme-text-primary">
+                  Order Support
+                </h3>
+              </div>
+              <div className="p-5 space-y-2.5 text-xs">
+                <p className="text-theme-text-subtle leading-relaxed">
+                  Need help with delivery, cancellation, or returns for this order? Email our Order Care team:
+                </p>
+                <a
+                  href={buildOrderCareMailto(order.orderNumber)}
+                  className="inline-flex items-center gap-2 rounded-xl border border-theme-border bg-theme-surface-alt px-3.5 py-2 font-semibold text-theme-primary hover:bg-theme-surface-warm transition-colors break-all"
+                >
+                  <Mail className="h-3.5 w-3.5 shrink-0" />
+                  <span>{ORDER_CARE_EMAIL}</span>
+                </a>
+                <p className="text-[11px] text-theme-text-muted">
+                  Includes Order ID{" "}
+                  <span className="font-mono font-semibold text-theme-text-primary">
+                    {order.orderNumber}
+                  </span>{" "}
+                  in your subject automatically.
+                </p>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 

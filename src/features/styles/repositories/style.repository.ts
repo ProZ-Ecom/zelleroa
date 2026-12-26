@@ -3,6 +3,50 @@ import { Prisma } from "@/generated/prisma";
 import { retireUniqueValue } from "@/lib/utils/retire-unique-value";
 import type { GetAdminStylesParams } from "../types";
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+type ParsedIdentifier =
+  | { kind: "uuid"; uuid: string }
+  | { kind: "id"; id: bigint }
+  | null;
+
+function parseUuidOrNumericId(raw: string): ParsedIdentifier {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (UUID_REGEX.test(trimmed)) return { kind: "uuid", uuid: trimmed };
+  if (/^\d+$/.test(trimmed)) return { kind: "id", id: BigInt(trimmed) };
+  return null;
+}
+
+/** Resolves a category UUID or numeric id plus its descendant category ids. */
+async function resolveCategoryTreeIds(categoryParam: string): Promise<bigint[] | null> {
+  const parsed = parseUuidOrNumericId(categoryParam);
+  if (!parsed) return null;
+
+  const allCategories = await db.productCategory.findMany({
+    where: { deleted_at: null },
+    select: { id: true, uuid: true, parentId: true },
+  });
+
+  const target = allCategories.find((c) =>
+    parsed.kind === "uuid" ? c.uuid === parsed.uuid : c.id === parsed.id
+  );
+  if (!target) return null;
+
+  const ids = new Set<bigint>([target.id]);
+  const queue: bigint[] = [target.id];
+  while (queue.length > 0) {
+    const currentId = queue.shift()!;
+    for (const cat of allCategories) {
+      if (cat.parentId === currentId && !ids.has(cat.id)) {
+        ids.add(cat.id);
+        queue.push(cat.id);
+      }
+    }
+  }
+  return Array.from(ids);
+}
+
 export const styleInclude = Prisma.validator<Prisma.StyleInclude>()({
   product: {
     select: {
@@ -121,17 +165,40 @@ export const styleRepository = {
   async findAdminList(params: GetAdminStylesParams = {}) {
     const page = params.page ?? 1;
     const pageSize = params.pageSize ?? 20;
+    const emptyPage = () => ({
+      data: [] as Prisma.StyleGetPayload<{ include: typeof styleInclude }>[],
+      meta: {
+        page,
+        limit: pageSize,
+        pageSize,
+        total: 0,
+        totalPages: 0,
+      },
+    });
+
+    let productFilter: Prisma.ProductWhereInput | undefined;
+    if (params.productId) {
+      const parsedProduct = parseUuidOrNumericId(params.productId);
+      if (!parsedProduct) return emptyPage();
+      productFilter =
+        parsedProduct.kind === "uuid"
+          ? { uuid: parsedProduct.uuid }
+          : { id: parsedProduct.id };
+    }
+
+    let resolvedCategoryIds: bigint[] | undefined;
+    if (params.categoryId) {
+      const ids = await resolveCategoryTreeIds(params.categoryId);
+      if (!ids || ids.length === 0) return emptyPage();
+      resolvedCategoryIds = ids;
+    }
 
     const where: Prisma.StyleWhereInput = {
       deleted_at: null,
       product: {
         deleted_at: null,
-        ...(params.productId
-          ? /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(params.productId)
-            ? { uuid: params.productId }
-            : { id: BigInt(params.productId) }
-          : {}),
-        ...(params.categoryId ? { categoryId: BigInt(params.categoryId) } : {}),
+        ...productFilter,
+        ...(resolvedCategoryIds ? { categoryId: { in: resolvedCategoryIds } } : {}),
       },
     };
 
@@ -139,8 +206,13 @@ export const styleRepository = {
       where.isActive = params.isActive;
     }
 
-    if (params.search) {
-      where.name = { contains: params.search };
+    const term = params.search?.trim();
+    if (term) {
+      where.OR = [
+        { name: { contains: term } },
+        { slug: { contains: term } },
+        { sku: { contains: term } },
+      ];
     }
 
     const [data, total] = await Promise.all([

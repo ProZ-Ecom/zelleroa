@@ -52,6 +52,7 @@ export interface GetCategoriesParams {
   pageSize?: number;
   search?: string;
   parentId?: number | string | null;
+  missingImage?: boolean;
 }
 
 export interface CreateCategoryInput {
@@ -98,6 +99,7 @@ export interface GetAdminCategoriesParams {
   search?: string;
   isActive?: boolean;
   parentId?: string | null;
+  missingImage?: boolean;
 }
 
 export interface CustomerCategoryDto {
@@ -110,7 +112,7 @@ export interface CustomerCategoryListParams {
   page?: number;
   pageSize?: number;
   search?: string;
-  sortBy?: "name" | "createdAt";
+  sortBy?: "name" | "createdAt" | "sortOrder";
   sortOrder?: "asc" | "desc";
 }
 
@@ -118,5 +120,6 @@ export interface AdminCategoriesCountResponse {
   active: number;
   inactive: number;
   all: number;
+  withoutImage: number;
 }
 

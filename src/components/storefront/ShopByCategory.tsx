@@ -1,28 +1,27 @@
-import Image from "next/image";
+"use client";
+
+import * as React from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-
-interface CategoryCard {
-  slug: string;
-  name: string;
-  subtitle: string;
-  tag: string;
-  image: string;
-  href?: string;
-  cta?: string;
-  comingSoon?: boolean;
-}
-
-const CATEGORIES: CategoryCard[] = [
-  { slug: "men", name: "Men", subtitle: "Shirts • T-Shirts • Jeans", image: "https://images.unsplash.com/photo-1617137968427-85924c800a22?auto=format&fit=crop&w=600&q=80", tag: "Collection", href: "/products?gender=men", cta: "Explore" },
-  { slug: "women", name: "Women", subtitle: "Dresses • Tops • Ethnic", image: "https://images.unsplash.com/photo-1496747611176-843222e1e57c?auto=format&fit=crop&w=600&q=80", tag: "Collection", href: "/products?gender=women", cta: "Explore" },
-  { slug: "kids", name: "Kids", subtitle: "Boys • Girls • Baby", image: "https://images.unsplash.com/photo-1503944583220-79d8926ad5e2?auto=format&fit=crop&w=600&q=80", tag: "Collection", href: "/products?gender=kids", cta: "Explore" },
-  { slug: "accessories", name: "Accessories", subtitle: "Bags • Watches • Shoes", image: "https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80", tag: "Collection", href: "/products", cta: "Explore" },
-  { slug: "electronics", name: "Electronics", subtitle: "Audio • Wearables • Smart", image: "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=600&q=80", tag: "Ecosystem", href: "/products?search=electronics", cta: "Explore" },
-  { slug: "home-living", name: "Home Living", subtitle: "Decors • Bedding • Kitchen", image: "https://images.unsplash.com/photo-1556228453-efd6c1ff04f6?auto=format&fit=crop&w=600&q=80", tag: "Living", comingSoon: true, cta: "Curations dropping soon" },
-];
+import { ProductImage } from "@/components/common/ProductImage";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useCustomerCategories } from "@/features/customers/hooks/use-customer-catalog";
+import { categoryHref } from "@/features/customers/utils/catalog-listing-query";
+import { getImageUrl } from "@/lib/utils";
 
 export function ShopByCategory() {
+  const { data: response, isLoading, isError } = useCustomerCategories({
+    page: 1,
+    pageSize: 500,
+    sortBy: "sortOrder",
+    sortOrder: "asc",
+  });
+
+  const visibleCategories = React.useMemo(
+    () => (response?.data ?? []).filter((category) => !category.parentId).slice(0, 5),
+    [response]
+  );
+
   return (
     <section className="w-full bg-white">
       <div className="w-full max-w-[1400px] 2xl:max-w-[1600px] 3xl:max-w-[1800px] mx-auto px-4 sm:px-6 md:px-8 py-10 sm:py-14">
@@ -48,28 +47,40 @@ export function ShopByCategory() {
           </Link>
         </div>
 
-        <div className="mt-8 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
-          {CATEGORIES.map((category) => {
-            const CardInner = (
-              <>
+        <div className="mt-8 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+          {isLoading &&
+            Array.from({ length: 5 }).map((_, index) => (
+              <div key={`category-skeleton-${index}`}>
+                <Skeleton className="aspect-[4/5] w-full rounded-lg" />
+                <div className="mt-2.5">
+                  <Skeleton className="h-4 w-20" />
+                </div>
+              </div>
+            ))}
+
+          {!isLoading &&
+            visibleCategories.map((category) => (
+              <Link
+                key={category.id}
+                href={categoryHref(category)}
+                className="group"
+              >
                 <div className="relative aspect-[4/5] w-full overflow-hidden rounded-lg bg-gradient-to-br from-slate-700 via-slate-600 to-slate-800">
-                  <Image
-                    src={category.image}
+                  <ProductImage
+                    src={category.image ? getImageUrl(category.image) : null}
                     alt={`${category.name} collection`}
                     fill
-                    sizes="(min-width: 1024px) 16vw, (min-width: 640px) 33vw, 50vw"
+                    aspectRatio="auto"
+                    fallbackText={category.name}
+                    sizes="(min-width: 1024px) 20vw, (min-width: 640px) 33vw, 50vw"
+                    containerClassName="h-full w-full bg-transparent"
                     className="object-cover transition-transform duration-500 group-hover:scale-105"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
-                  {category.comingSoon && (
-                    <span className="absolute left-2.5 top-2.5 z-10 rounded bg-theme-primary px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-white">
-                      Coming Soon
-                    </span>
-                  )}
+                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
 
-                  <div className="absolute inset-x-0 bottom-0 p-3">
+                  <div className="pointer-events-none absolute inset-x-0 bottom-0 p-3">
                     <span className="block text-[10px] font-semibold uppercase tracking-wide text-white/70">
-                      {category.tag}
+                      Collection
                     </span>
                     <span className="block text-lg font-extrabold uppercase tracking-tight text-white">
                       {category.name}
@@ -78,34 +89,20 @@ export function ShopByCategory() {
                 </div>
 
                 <div className="mt-2.5">
-                  <p className="text-xs text-theme-text-subtle truncate">{category.subtitle}</p>
-                  {category.comingSoon ? (
-                    <p className="mt-0.5 text-xs italic text-theme-text-subtle">{category.cta}</p>
-                  ) : (
-                    <span className="mt-0.5 flex items-center gap-1 text-sm font-semibold text-theme-primary">
-                      {category.cta}
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </span>
-                  )}
+                  <span className="mt-0.5 flex items-center gap-1 text-sm font-semibold text-theme-primary">
+                    Explore
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </span>
                 </div>
-              </>
-            );
-
-            if (category.comingSoon || !category.href) {
-              return (
-                <div key={category.slug} className="group">
-                  {CardInner}
-                </div>
-              );
-            }
-
-            return (
-              <Link key={category.slug} href={category.href} className="group">
-                {CardInner}
               </Link>
-            );
-          })}
+            ))}
         </div>
+
+        {!isLoading && !isError && visibleCategories.length === 0 && (
+          <div className="py-10 text-center text-sm text-theme-text-subtle">
+            No categories available right now.
+          </div>
+        )}
       </div>
     </section>
   );

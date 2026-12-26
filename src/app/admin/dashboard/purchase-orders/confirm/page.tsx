@@ -13,12 +13,12 @@ export default function CreatePurchasePage() {
   const idempotencyKey = useRef(crypto.randomUUID());
 
   return (
-    <div className="flex flex-1 min-h-0 flex-col overflow-auto">
+    <div className="flex flex-1 min-h-0 flex-col">
       <AdminPageHeader
         title="Create Purchase"
         description="Enter what you bought from the vendor. Confirming adds the quantities to stock right away."
       />
-      <div className="mt-6 max-w-5xl rounded-2xl bg-white p-6">
+      <div className="mt-6 rounded-2xl bg-white p-6">
         <PurchaseOrderForm
           mode="confirm"
           submitLabel="Confirm Purchase"

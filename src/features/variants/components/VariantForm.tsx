@@ -11,13 +11,17 @@ import { FormCheckbox } from "@/components/forms/form-checkbox";
 import { FormSubmitButton } from "@/components/forms/form-submit-button";
 import { Select } from "@/components/ui/select";
 import { useConfiguredAttributesForProduct } from "@/features/attributes/hooks/use-attributes";
+import { useStyles } from "@/features/styles/hooks/use-styles";
 import { useSizeChart } from "@/features/size-charts/hooks/use-size-chart";
 import type { SizeChartGender } from "@/features/size-charts/types";
 
 // Item-level fields only. Unit + price combinations (sku, unit, base price)
 // are managed separately per (unit) via VariantUnitPriceList, since one item
 // can now be sold in multiple sizes at different prices.
-export const createVariantFormSchema = (fixedProductId?: string) =>
+export const createVariantFormSchema = (
+  fixedProductId?: string,
+  requireStyle?: boolean
+) =>
   z.object({
     productId: fixedProductId
       ? z.string().optional()
@@ -26,6 +30,13 @@ export const createVariantFormSchema = (fixedProductId?: string) =>
           .trim()
           .min(1, "Please select a product")
           .uuid("Please select a valid product"),
+    styleId: requireStyle
+      ? z
+          .string({ message: "Please select a style" })
+          .trim()
+          .min(1, "Please select a style")
+          .uuid("Please select a valid style")
+      : z.string().optional(),
     variantName: z
       .string()
       .trim()
@@ -66,6 +77,7 @@ interface VariantFormProps {
   isEditing?: boolean;
   fixedProductId?: string;
   fixedProductSlug?: string;
+  fixedStyleId?: string;
   /** Category UUID of the (fixed or selected) product, used to fetch its configured attributes. */
   categoryUuid?: string | null;
   /** The product's audience - the Size attribute's options are the category+gender size chart. */
@@ -81,6 +93,7 @@ function VariantForm({
   isEditing = false,
   fixedProductId,
   fixedProductSlug,
+  fixedStyleId,
   categoryUuid,
   productGender,
   products = [],
@@ -134,9 +147,10 @@ function VariantForm({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [showInfo]);
 
+  const requireStyle = !fixedStyleId && !isEditing;
   const schema = useMemo(
-    () => createVariantFormSchema(fixedProductId),
-    [fixedProductId]
+    () => createVariantFormSchema(fixedProductId, requireStyle),
+    [fixedProductId, requireStyle]
   );
 
   const methods = useForm<VariantFormValues>({
@@ -145,6 +159,7 @@ function VariantForm({
     reValidateMode: "onChange",
     defaultValues: {
       productId: fixedProductId || initialData?.productId || "",
+      styleId: fixedStyleId || initialData?.styleId || "",
       variantName: initialData?.variantName || "",
       slug: initialData?.slug || "",
       priceAdjustment: initialData?.priceAdjustment ?? 0,
@@ -155,6 +170,7 @@ function VariantForm({
   });
 
   const selectedProductId = methods.watch("productId");
+  const selectedStyleId = methods.watch("styleId");
   const watchedVariantName = methods.watch("variantName");
   const watchedAttributeValueIds = methods.watch("attributeValueIds") || [];
 
@@ -168,11 +184,59 @@ function VariantForm({
   const effectiveCategoryUuid = categoryUuid ?? selectedProduct?.categoryId ?? null;
   const effectiveProductGender = productGender ?? selectedProduct?.gender ?? null;
 
-  // Attribute values come from the Product's own configured attributes (Color,
-  // Size, Material...) - never from the category - so Color is just another
-  // attribute here, entirely driven by the Attribute Master.
+  // Attribute values and styles come from the selected Product so admins pick
+  // both the Product and which Style the new Variant belongs to.
   const { data: productAttributes = [] } = useConfiguredAttributesForProduct(effectiveProductId);
+  const { data: stylesResult, isLoading: isStylesLoading } = useStyles(
+    effectiveProductId,
+    { pageSize: 100 }
+  );
   const { data: sizeChart = [] } = useSizeChart(effectiveCategoryUuid, effectiveProductGender);
+
+  const productStyles = useMemo(
+    () => stylesResult?.data ?? [],
+    [stylesResult]
+  );
+
+  const styleOptions = useMemo<SelectOption[]>(() => {
+    const sorted = [...productStyles].sort((a, b) => {
+      if (a.isActive !== b.isActive) return a.isActive ? -1 : 1;
+      return a.name.localeCompare(b.name);
+    });
+    return sorted.map((s) => ({
+      value: s.id,
+      label: s.isActive ? s.name : `${s.name} (Inactive)`,
+    }));
+  }, [productStyles]);
+
+  // Clear style & attribute selections when the admin switches Product interactively.
+  const prevProductIdRef = useRef<string>(fixedProductId || initialData?.productId || "");
+  useEffect(() => {
+    const nextProductId = effectiveProductId || "";
+    if (prevProductIdRef.current !== nextProductId) {
+      prevProductIdRef.current = nextProductId;
+      if (!isEditing) {
+        if (!fixedStyleId) {
+          methods.setValue("styleId", "", { shouldValidate: false });
+          methods.clearErrors("styleId");
+        }
+        methods.setValue("attributeValueIds", [], { shouldValidate: false });
+      }
+    }
+  }, [effectiveProductId, fixedStyleId, isEditing, methods]);
+
+  // Auto-select the Style only when the selected Product has a single Style;
+  // when multiple exist, leave unselected so the admin picks explicitly.
+  useEffect(() => {
+    if (isEditing || fixedStyleId || !effectiveProductId || isStylesLoading) return;
+    const currentStyleId = methods.getValues("styleId");
+    if (currentStyleId && productStyles.some((s) => s.id === currentStyleId)) return;
+    if (productStyles.length === 1) {
+      methods.setValue("styleId", productStyles[0].id, {
+        shouldValidate: methods.formState.isSubmitted,
+      });
+    }
+  }, [isEditing, fixedStyleId, effectiveProductId, isStylesLoading, productStyles, methods]);
 
   // Derive readable variant name (e.g. "Emerald Green", "Red") from selected color/attribute values (excluding size, which is added per-unit)
   const selectedAttributeNames = useMemo(() => {
@@ -230,22 +294,45 @@ function VariantForm({
     setExtraSlug(auto);
   }, [selectedAttributeNames, watchedVariantName, initialData?.variantName, codeTouched]);
 
-  useEffect(() => {
-    if (initialData) {
-      methods.reset({
-        productId: fixedProductId || initialData.productId || "",
-        variantName: initialData.variantName || "",
-        slug: initialData.slug || "",
-        priceAdjustment: initialData.priceAdjustment ?? 0,
-        isFeatured: initialData.isFeatured ?? false,
-        isActive: initialData.isActive ?? true,
-        attributeValueIds: initialData.attributeValueIds || [],
-      });
+  const initialDataSignature = useMemo(
+    () =>
+      initialData
+        ? JSON.stringify({
+            productId: fixedProductId || initialData.productId || "",
+            styleId: fixedStyleId || initialData.styleId || "",
+            variantName: initialData.variantName || "",
+            slug: initialData.slug || "",
+            priceAdjustment: initialData.priceAdjustment ?? 0,
+            isFeatured: initialData.isFeatured ?? false,
+            isActive: initialData.isActive ?? true,
+            attributeValueIds: initialData.attributeValueIds || [],
+          })
+        : "",
+    [initialData, fixedProductId, fixedStyleId]
+  );
+  const lastAppliedSignatureRef = useRef<string>(initialDataSignature);
 
-      setExtraSlug(extractInitialExtraSlug(initialData.slug, initialPrefix));
-      setCodeTouched(Boolean(initialData.slug));
+  useEffect(() => {
+    if (!initialData || initialDataSignature === lastAppliedSignatureRef.current) {
+      return;
     }
-  }, [initialData, fixedProductId, initialPrefix, methods]);
+    lastAppliedSignatureRef.current = initialDataSignature;
+    const nextProductId = fixedProductId || initialData.productId || "";
+    prevProductIdRef.current = nextProductId;
+    methods.reset({
+      productId: nextProductId,
+      styleId: fixedStyleId || initialData.styleId || "",
+      variantName: initialData.variantName || "",
+      slug: initialData.slug || "",
+      priceAdjustment: initialData.priceAdjustment ?? 0,
+      isFeatured: initialData.isFeatured ?? false,
+      isActive: initialData.isActive ?? true,
+      attributeValueIds: initialData.attributeValueIds || [],
+    });
+
+    setExtraSlug(extractInitialExtraSlug(initialData.slug, initialPrefix));
+    setCodeTouched(Boolean(initialData.slug));
+  }, [initialData, initialDataSignature, fixedProductId, fixedStyleId, initialPrefix, methods]);
 
   const productOptions = useMemo(
     () => products,
@@ -266,6 +353,11 @@ function VariantForm({
   const handleFormSubmit = async (data: VariantFormValues) => {
     if (!fixedProductId && !data.productId) {
       methods.setError("productId", { message: "Please select a product" });
+      return;
+    }
+
+    if (requireStyle && !data.styleId) {
+      methods.setError("styleId", { message: "Please select a style" });
       return;
     }
 
@@ -301,17 +393,70 @@ function VariantForm({
         onSubmit={methods.handleSubmit(handleFormSubmit)}
         className="space-y-6"
       >
-        {/* Product selection (if product is not fixed) */}
-        {!fixedProductId && (
-          <FormSelect
-            name="productId"
-            label="Product"
-            placeholder="Select product"
-            options={productOptions}
-            required
-            expandContainer
-          />
-        )}
+        {/* Product & Style selection */}
+        {(() => {
+          const showProductSelect = !fixedProductId;
+          const showStyleSelect =
+            !fixedStyleId && (!isEditing || Boolean(initialData?.styleId || selectedStyleId));
+
+          if (!showProductSelect && !showStyleSelect) return null;
+
+          const stylePlaceholder = !effectiveProductId
+            ? "Select a product first"
+            : isStylesLoading
+              ? "Loading styles..."
+              : styleOptions.length === 0
+                ? "No styles available for this product"
+                : "Select style";
+
+          return (
+            <div className="space-y-2">
+              <div
+                className={
+                  showProductSelect && showStyleSelect
+                    ? "grid grid-cols-1 md:grid-cols-2 gap-4"
+                    : ""
+                }
+              >
+                {showProductSelect && (
+                  <FormSelect
+                    name="productId"
+                    label="Product"
+                    placeholder="Select product"
+                    options={productOptions}
+                    required
+                    expandContainer
+                  />
+                )}
+                {showStyleSelect && (
+                  <FormSelect
+                    name="styleId"
+                    label="Style"
+                    placeholder={stylePlaceholder}
+                    options={styleOptions}
+                    required={!isEditing}
+                    disabled={
+                      isEditing ||
+                      !effectiveProductId ||
+                      isStylesLoading ||
+                      styleOptions.length === 0
+                    }
+                    expandContainer
+                  />
+                )}
+              </div>
+              {showStyleSelect &&
+                !isEditing &&
+                effectiveProductId &&
+                !isStylesLoading &&
+                styleOptions.length === 0 && (
+                  <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                    This product has no styles yet. Please create a Style for it first before adding variants.
+                  </p>
+                )}
+            </div>
+          );
+        })()}
 
         {/* 1. Attribute Values (Color, Fabric, etc. — excluding Size, which is managed in the Sizes & Pricing step) */}
         {(() => {

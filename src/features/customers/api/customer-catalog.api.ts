@@ -22,9 +22,6 @@ import type { ApiResponse } from "@/lib/api/api-response";
 export interface CatalogFacets {
   inStockCount: number;
   outOfStockCount: number;
-  vegCount: number;
-  nonVegCount: number;
-  veganCount?: number;
 }
 
 export interface PaginationMeta {

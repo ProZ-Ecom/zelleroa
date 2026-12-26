@@ -40,10 +40,8 @@ export const socialLinksSchema = z
       emptyStringToNull,
       z.string().trim().max(500, "YouTube URL cannot exceed 500 characters").nullable().optional()
     ),
-    whatsapp: z.preprocess(
-      emptyStringToNull,
-      z.string().trim().max(500, "WhatsApp link cannot exceed 500 characters").nullable().optional()
-    ),
+    whatsapp: indiaPhoneSchema,
+    whatsappSecondary: indiaPhoneSchema,
     twitter: z.preprocess(
       emptyStringToNull,
       z.string().trim().max(500, "Twitter/X URL cannot exceed 500 characters").nullable().optional()
@@ -68,6 +66,7 @@ export const updateCompanySchema = z
     ),
     email: emailSchema,
     phone: indiaPhoneSchema,
+    secondaryPhone: indiaPhoneSchema,
     address: z.preprocess(
       emptyStringToNull,
       z.string().trim().nullable().optional()

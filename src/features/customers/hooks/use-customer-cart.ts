@@ -83,6 +83,21 @@ export function useRemoveCartItemMutation() {
   });
 }
 
+export function useMoveCartItemToWishlistMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (variantUuid: string) =>
+      customerCartApi.moveToWishlist(variantUuid),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: CUSTOMER_CART_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: ["cart"] });
+      queryClient.invalidateQueries({ queryKey: ["customer", "wishlist"] });
+      queryClient.invalidateQueries({ queryKey: ["wishlist"] });
+    },
+  });
+}
+
 export function useClearCartMutation() {
   const queryClient = useQueryClient();
 

@@ -15,6 +15,7 @@ interface FormSelectProps {
   expandContainer?: boolean;
   portal?: boolean;
   align?: "left" | "right";
+  disabled?: boolean;
   /** Small action shown on the label row, e.g. "+ Add brand". */
   labelAction?: React.ReactNode;
 }
@@ -30,6 +31,7 @@ function FormSelect({
   expandContainer,
   portal,
   align,
+  disabled,
   labelAction,
 }: FormSelectProps) {
   const { control, formState } = useFormContext();
@@ -58,6 +60,7 @@ function FormSelect({
             expandContainer={expandContainer}
             portal={portal}
             align={align}
+            disabled={disabled}
             error={fieldState.error?.message}
           />
           {description && !fieldState.error && (

@@ -7,13 +7,13 @@ import Link from "next/link";
 import {
   ArrowLeft,
   Trash2,
-  Sparkles,
   ShoppingBag,
   RefreshCw,
   AlertCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { toast } from "@/components/ui/Toast";
 import { CartItem } from "@/features/cart/components/CartItem";
 import { CartSummary } from "@/features/cart/components/CartSummary";
 import { CartEmpty } from "@/features/cart/components/CartEmpty";
@@ -21,6 +21,7 @@ import {
   useCustomerCart,
   useUpdateCartQuantityMutation,
   useRemoveCartItemMutation,
+  useMoveCartItemToWishlistMutation,
   useClearCartMutation,
 } from "@/features/customers/hooks/use-customer-cart";
 
@@ -89,6 +90,7 @@ export default function CartPage() {
 
   const updateQuantityMutation = useUpdateCartQuantityMutation();
   const removeItemMutation = useRemoveCartItemMutation();
+  const moveToWishlistMutation = useMoveCartItemToWishlistMutation();
   const clearCartMutation = useClearCartMutation();
 
   if (status === "loading" || (isLoading && !cart)) {
@@ -156,12 +158,37 @@ export default function CartPage() {
     totalItems: totalItemsCount,
   };
 
+  const getCartItemKey = (item: {
+    variantUnitPriceId?: string | null;
+    id?: string | null;
+    variantId?: string | null;
+  }) => String(item.variantUnitPriceId || item.id || item.variantId || "");
+
   const handleUpdateQuantity = (variantUuid: string, quantity: number) => {
     updateQuantityMutation.mutate({ variantUuid, quantity });
   };
 
   const handleRemoveItem = (variantUuid: string) => {
     removeItemMutation.mutate(variantUuid);
+  };
+
+  const handleMoveToWishlist = async (variantUuid: string) => {
+    if (status !== "authenticated") {
+      toast.info(
+        "Please sign in to use Wishlist",
+        "Sign in to move items to your wishlist. Your guest cart stays saved on this browser."
+      );
+      return;
+    }
+
+    try {
+      await moveToWishlistMutation.mutateAsync(variantUuid);
+      toast.success("Moved to wishlist");
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Failed to move item to wishlist";
+      toast.error(msg || "Failed to move item to wishlist");
+    }
   };
 
   const handleClearCart = () => {
@@ -238,23 +265,30 @@ export default function CartPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
         {/* Cart Item Cards List */}
         <div className="lg:col-span-2 space-y-4">
-          {items.map((item) => (
-            <CartItem
-              key={item.id || item.variantId || item.productId}
-              item={item}
-              onUpdateQuantity={handleUpdateQuantity}
-              onRemove={handleRemoveItem}
-              isUpdating={
-                updateQuantityMutation.isPending &&
-                updateQuantityMutation.variables?.variantUuid ===
-                  (item.variantId || item.id)
-              }
-              isRemoving={
-                removeItemMutation.isPending &&
-                removeItemMutation.variables === (item.variantId || item.id)
-              }
-            />
-          ))}
+          {items.map((item) => {
+            const lineKey = getCartItemKey(item);
+            return (
+              <CartItem
+                key={item.id || item.variantId || item.productId}
+                item={item}
+                onUpdateQuantity={handleUpdateQuantity}
+                onRemove={handleRemoveItem}
+                onMoveToWishlist={handleMoveToWishlist}
+                isUpdating={
+                  updateQuantityMutation.isPending &&
+                  updateQuantityMutation.variables?.variantUuid === lineKey
+                }
+                isRemoving={
+                  removeItemMutation.isPending &&
+                  removeItemMutation.variables === lineKey
+                }
+                isMovingToWishlist={
+                  moveToWishlistMutation.isPending &&
+                  moveToWishlistMutation.variables === lineKey
+                }
+              />
+            );
+          })}
         </div>
 
         {/* Sticky Summary Sidebar */}

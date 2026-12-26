@@ -98,11 +98,11 @@ export default function AdminStaffPage() {
           const staff = row.original;
           const initials = staff.name
             ? staff.name
-                .split(" ")
-                .map((n) => n[0])
-                .slice(0, 2)
-                .join("")
-                .toUpperCase()
+              .split(" ")
+              .map((n) => n[0])
+              .slice(0, 2)
+              .join("")
+              .toUpperCase()
             : "ST";
 
           return (
@@ -150,15 +150,15 @@ export default function AdminStaffPage() {
         header: "Status",
         cell: ({ row }) => {
           const isActive = row.original.isActive;
-         return isActive ? (
-  <span className="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 border border-emerald-200">
-    Active
-  </span>
-) : (
-  <span className="inline-flex items-center rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-700 border border-red-300">
-    Inactive
-  </span>
-);
+          return isActive ? (
+            <span className="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 border border-emerald-200">
+              Active
+            </span>
+          ) : (
+            <span className="inline-flex items-center rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-700 border border-red-300">
+              Inactive
+            </span>
+          );
         },
       },
       {
@@ -246,7 +246,7 @@ export default function AdminStaffPage() {
                 setPage(1);
               }}
               options={[
-                { value: "all", label: "All Statuses" },
+                { value: "all", label: "All Status" },
                 { value: "active", label: "Active Staff" },
                 { value: "inactive", label: "Inactive Staff" },
               ]}

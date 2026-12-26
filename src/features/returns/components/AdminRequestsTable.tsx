@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Eye, Search } from "lucide-react";
+import { Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SearchInput } from "@/components/ui/search-input";
 import { Select } from "@/components/ui/select";
 import { ClearFiltersButton } from "@/components/common/clear-filters-button";
 import { ExportButton } from "@/components/common/export-button";
@@ -28,7 +28,6 @@ export function AdminRequestsTable({ kind }: { kind: RequestKind }) {
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState("");
   const [search, setSearch] = useState("");
-  const [query, setQuery] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
 
   const statuses = kind === "returns" ? RETURN_SELECTABLE_STATUSES : REPLACEMENT_STATUSES;
@@ -36,7 +35,7 @@ export function AdminRequestsTable({ kind }: { kind: RequestKind }) {
     page,
     limit: PAGE_SIZE,
     ...(status ? { status } : {}),
-    ...(query ? { search: query } : {}),
+    ...(search.trim() ? { search: search.trim() } : {}),
   });
 
   const rows = data?.data ?? [];
@@ -46,21 +45,16 @@ export function AdminRequestsTable({ kind }: { kind: RequestKind }) {
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
 
-      <form
-        className="flex flex-wrap items-center gap-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          setPage(1);
-          setQuery(search.trim());
-        }}
-      >
-        <div className="relative w-full sm:w-72">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
-          <Input
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="w-full sm:w-72">
+          <SearchInput
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onSearch={(val) => {
+              if (val === search) return;
+              setPage(1);
+              setSearch(val);
+            }}
             placeholder="Search request, order, customer…"
-            className="pl-9"
           />
         </div>
         <div className="w-full sm:w-48 shrink-0">
@@ -71,7 +65,7 @@ export function AdminRequestsTable({ kind }: { kind: RequestKind }) {
               setStatus(v === "all" ? "" : v);
             }}
             options={[
-              { value: "all", label: "All statuses" },
+              { value: "all", label: "All status" },
               ...statuses.map((s) => ({
                 value: s,
                 label: isReturn ? returnStatusLabel(s) : statusLabel(s),
@@ -79,9 +73,6 @@ export function AdminRequestsTable({ kind }: { kind: RequestKind }) {
             ]}
           />
         </div>
-        <Button type="submit" size="sm" className="h-10 px-4 shrink-0 bg-stone-900 hover:bg-stone-800 text-[#D4AF37] border border-[#D4AF37]/30 shadow-xs font-semibold">
-          Search
-        </Button>
         {isReturn && <AdminVideoStorageButton />}
         <ExportButton
           onClick={() =>
@@ -101,17 +92,16 @@ export function AdminRequestsTable({ kind }: { kind: RequestKind }) {
           }
           disabled={rows.length === 0}
         />
-        {(search.trim() || status || query) && (
+        {(search.trim() || status) && (
           <ClearFiltersButton
             onClick={() => {
               setSearch("");
-              setQuery("");
               setStatus("");
               setPage(1);
             }}
           />
         )}
-      </form>
+      </div>
 
       <div className="min-h-0 flex-1 overflow-auto scrollbar-table rounded-xl border border-cream-border-subtle bg-white">
         <table className="w-full min-w-full table-auto text-left text-xs">
@@ -190,10 +180,10 @@ export function AdminRequestsTable({ kind }: { kind: RequestKind }) {
                   {isReturn
                     ? r.items.reduce((s, i) => s + i.quantity, 0)
                     : r.items.map((i) => (
-                        <div key={i.orderItemId}>
-                          {i.size ?? "—"} → <strong>{i.requestedSize ?? i.size ?? "—"}</strong>
-                        </div>
-                      ))}
+                      <div key={i.orderItemId}>
+                        {i.size ?? "—"} → <strong>{i.requestedSize ?? i.size ?? "—"}</strong>
+                      </div>
+                    ))}
                 </td>
                 <td className="px-3 py-2.5 max-w-[180px] truncate" title={r.reason}>
                   {r.reason}
@@ -207,13 +197,12 @@ export function AdminRequestsTable({ kind }: { kind: RequestKind }) {
                           {formatStoreDate(new Date(r.adminDeadline))}
                         </span>
                         <span
-                          className={`text-[10px] font-bold ${
-                            r.adminDeadlineExpired
+                          className={`text-[10px] font-bold ${r.adminDeadlineExpired
                               ? "text-red-600"
                               : (r.adminDaysLeft ?? 0) <= 2
-                              ? "text-amber-700 font-extrabold"
-                              : "text-blue-700"
-                          }`}
+                                ? "text-amber-700 font-extrabold"
+                                : "text-blue-700"
+                            }`}
                         >
                           {r.adminDeadlineExpired
                             ? "Review expired"
@@ -226,13 +215,12 @@ export function AdminRequestsTable({ kind }: { kind: RequestKind }) {
                           {formatStoreDate(new Date(r.shipDeadline))}
                         </span>
                         <span
-                          className={`text-[10px] font-bold ${
-                            r.shipWindowExpired
+                          className={`text-[10px] font-bold ${r.shipWindowExpired
                               ? "text-red-600"
                               : (r.shipDaysLeft ?? 0) <= 1
-                              ? "text-amber-700 font-extrabold"
-                              : "text-blue-700"
-                          }`}
+                                ? "text-amber-700 font-extrabold"
+                                : "text-blue-700"
+                            }`}
                         >
                           {r.shipWindowExpired
                             ? "Shipment expired"

@@ -37,6 +37,7 @@ const MORE_TABS: StatusTab[] = [
   { label: "Cancelled", href: "/admin/dashboard/orders/cancelled", countKey: "cancelled" },
   { label: "Returned", href: "/admin/dashboard/orders/returned", countKey: "returned" },
   { label: "Replacement Requests", href: "/admin/dashboard/orders/replacements", countKey: "replacement_requests" },
+  { label: "Bulk Orders", href: "/admin/dashboard/orders/bulk", countKey: "bulk_orders" },
 ];
 
 function Badge({
@@ -173,7 +174,7 @@ export function OrderStatusTabs() {
               const count = countOf(tab);
               return (
                 <div key={tab.href}>
-                  {i === 2 && <div className="my-1 h-px bg-cream-border-subtle" />}
+                  {(i === 2 || i === 3) && <div className="my-1 h-px bg-cream-border-subtle" />}
                   <Link
                     role="menuitem"
                     href={tab.href}

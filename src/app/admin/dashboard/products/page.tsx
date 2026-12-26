@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
 import {
   useAdminProducts,
@@ -12,6 +13,10 @@ import {
 import { useCategories } from "@/features/categories/hooks";
 import { useBrands } from "@/features/brands/hooks";
 import { useHsnCodes } from "@/features/hsn-codes/hooks";
+import { getHsnCodes } from "@/features/hsn-codes/api/get-hsn-codes";
+import { createAdminProduct } from "@/features/products/api/get-products";
+import { getAdminAttributes } from "@/features/attributes/api/get-attributes";
+import type { VariationLevel } from "@/features/attributes/types";
 import { DataTable } from "@/components/admin/data-table/DataTable";
 import {
   AdminPageHeader,
@@ -25,9 +30,14 @@ import { getImageUrl } from "@/lib/utils";
 import { ExcelImportDialog } from "@/components/common/ExcelImportDialog";
 import { NoImagePlaceholder } from "@/components/common/NoImagePlaceholder";
 import { MissingImageBanner } from "@/components/common/MissingImageBanner";
-import { createAdminProductSchema } from "@/features/products/validations/admin-product.schema";
+import {
+  createAdminProductSchema,
+  productGenderEnum,
+} from "@/features/products/validations/admin-product.schema";
 import { Select } from "@/components/ui/select";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { BulkActionBar } from "@/components/admin/BulkActionBar";
+import { useCatalogDelete } from "@/features/catalog/hooks/use-catalog-delete";
 import { FormModal } from "@/components/common/FormModal";
 import { SearchInput } from "@/components/ui/search-input";
 import { ClearFiltersButton } from "@/components/common/clear-filters-button";
@@ -49,25 +59,27 @@ export default function AdminProductsPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  const [deleteId, setDeleteId] = useState<string | null>(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+
+  const del = useCatalogDelete({
+    endpoint: "/api/admin/products/bulk-delete",
+    itemLabel: "Product",
+    pluralLabel: "Products",
+    impactInfo: "If deleted, all related styles and variants will also be deleted.",
+    onDeleted: async () => {
+      await syncAfterMutation(true);
+    },
+  });
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] =
     useState<AdminProductResponse | null>(null);
+  const [onlyMissingImage, setOnlyMissingImage] = useState(false);
   // Once a new product is created, the modal switches to letting the admin
   // pick its Attributes (Color, Size...) right away - product_attribute_configs
   // needs an existing product row, so this can't happen before creation.
   const [createdProductId, setCreatedProductId] = useState<string | null>(null);
   const [createdProductName, setCreatedProductName] = useState<string>("");
-
-  // Main Products Query (filtered by search and selected category)
-  const { data, isLoading, error, refetch } = useAdminProducts({
-    page,
-    pageSize,
-    search: search || undefined,
-    categoryId: selectedCategoryFilter || undefined,
-  });
 
   // Counted across the whole filtered set, not just the page on screen, so the
   // reminder still shows when the products without an image sit on a later page.
@@ -76,17 +88,64 @@ export default function AdminProductsPage() {
     categoryId: selectedCategoryFilter || undefined,
   });
 
+  const missingImageCount = counts?.withoutImage ?? 0;
+  const activeMissingImageFilter =
+    onlyMissingImage && (counts === undefined || missingImageCount > 0);
+
+  // Main Products Query (filtered by search, category, and missingImage)
+  const { data, isLoading, error, refetch } = useAdminProducts({
+    page,
+    pageSize,
+    search: search || undefined,
+    categoryId: selectedCategoryFilter || undefined,
+    ...(activeMissingImageFilter ? { missingImage: true } : {}),
+  });
+
   // Reference queries for categories filter & modal form dropdowns
   const isModalOpen = isCreateOpen || isEditOpen || isImportOpen;
-  const { data: categoriesData } = useCategories({ pageSize: 100 });
+  const { data: categoriesData, isLoading: isLoadingCategories } = useCategories({ pageSize: 500 });
   const { data: brandsData } = useBrands(
     { limit: 100 },
-    { enabled: isModalOpen }
+    { enabled: isCreateOpen || isEditOpen }
   );
   const { data: hsnData } = useHsnCodes(
     { pageSize: 100 },
     { enabled: isModalOpen }
   );
+
+  // Fetch all pages of HSN Codes while Import modal is open so the Excel dropdown includes every active record
+  const { data: allHsnForImport, isLoading: isLoadingImportHsn } = useQuery({
+    queryKey: ["admin", "hsn-codes", "all-for-product-import"],
+    enabled: isImportOpen,
+    staleTime: 60 * 1000,
+    queryFn: async () => {
+      const first = await getHsnCodes({ page: 1, pageSize: 100 });
+      const list = [...(first.data ?? [])];
+      const totalPages = first.meta?.totalPages ?? 1;
+      for (let p = 2; p <= totalPages; p++) {
+        const res = await getHsnCodes({ page: p, pageSize: 100 });
+        list.push(...(res.data ?? []));
+      }
+      return list;
+    },
+  });
+
+  // Fetch all active Attributes while Import modal is open for the multi-select Attributes dropdown
+  const { data: allAttributesForImport, isLoading: isLoadingImportAttributes } = useQuery({
+    queryKey: ["admin", "attributes", "all-for-product-import"],
+    enabled: isImportOpen,
+    staleTime: 60 * 1000,
+    queryFn: async () => {
+      const first = await getAdminAttributes({ page: 1, pageSize: 100 });
+      const list = [...(first.data ?? [])];
+      const totalPages = first.meta?.totalPages ?? 1;
+      for (let p = 2; p <= totalPages; p++) {
+        const res = await getAdminAttributes({ page: p, pageSize: 100 });
+        list.push(...(res.data ?? []));
+      }
+      return list;
+    },
+  });
 
   const createMutation = useCreateProduct();
   const updateMutation = useUpdateProduct();
@@ -95,22 +154,53 @@ export default function AdminProductsPage() {
   const handleClearFilters = () => {
     setSearch("");
     setSelectedCategoryFilter("");
+    setOnlyMissingImage(false);
     setPage(1);
   };
 
-  const hasActiveFilters = search.trim() !== "" || selectedCategoryFilter !== "";
+  const hasActiveFilters =
+    search.trim() !== "" ||
+    selectedCategoryFilter !== "" ||
+    activeMissingImageFilter;
+
+  const syncAfterMutation = async (stepBackOnEmpty = false) => {
+    if (stepBackOnEmpty && products.length === 1 && page > 1) {
+      setPage(page - 1);
+    }
+    refetch();
+    const countsRes = await refetchCounts();
+    if (onlyMissingImage && (countsRes.data?.withoutImage ?? 0) === 0) {
+      setOnlyMissingImage(false);
+      setPage(1);
+    }
+  };
 
   const products = data?.data ?? [];
   const categories = categoriesData?.data ?? [];
   const brands = brandsData?.data ?? [];
   const hsnCodes = hsnData?.data ?? [];
+  const importHsnCodes = (allHsnForImport ?? hsnCodes).filter((h) => h.isActive !== false);
+  const importAttributes = useMemo(() => {
+    const active = (allAttributesForImport ?? []).filter((a) => a.isActive !== false);
+    const priority = (attr: (typeof active)[number]) => {
+      const name = attr.name.trim().toLowerCase();
+      const slug = attr.slug.trim().toLowerCase();
+      if (attr.type === "color" || name === "color" || name === "colour" || slug === "color") {
+        return 0;
+      }
+      if (name === "size" || slug === "size") return 1;
+      return 2;
+    };
+    return [...active].sort((a, b) => priority(a) - priority(b) || a.name.localeCompare(b.name));
+  }, [allAttributesForImport]);
 
   // Filter Options for category dropdown in toolbar
   const categoryFilterOptions = useMemo(() => {
     return [
       { value: "", label: "All Categories" },
-      ...categories
+      ...[...categories]
         .filter((c: { parentId?: string | number | null }) => !c.parentId)
+        .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
         .map((c: { uuid?: string; id?: string | number; name: string }) => ({
           value: String(c.uuid || c.id),
           label: c.name,
@@ -118,16 +208,22 @@ export default function AdminProductsPage() {
     ];
   }, [categories]);
 
-  // Options for form dropdowns (strictly the master categories)
+  // Options for form dropdowns (strictly the master categories, sorted by sortOrder)
   const categoryOptions = useMemo(() => {
-    return categories
+    return [...categories]
       .filter((c: { parentId?: string | number | null }) => !c.parentId)
+      .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
       .map((c: { id?: string | number; uuid?: string; name: string; slug: string }) => ({
         value: String(c.id || c.uuid),
         label: c.name,
         slug: c.slug,
       }));
   }, [categories]);
+
+  const categoryLookupEntries = useMemo(
+    () => categoryOptions.map((c) => ({ key: c.label, value: c.slug })),
+    [categoryOptions]
+  );
 
   const brandOptions = useMemo(() => {
     return brands.map((b: any) => ({
@@ -249,7 +345,7 @@ export default function AdminProductsPage() {
             <Button
               variant="ghost"
               size="icon"
-              onClick={() => setDeleteId(row.original.id)}
+              onClick={() => del.openSingleDelete(row.original.id, row.original.name)}
               title="Delete Product"
             >
               <Trash2 className="h-4 w-4 text-[var(--color-error-600)]" />
@@ -354,12 +450,34 @@ export default function AdminProductsPage() {
             </div>
           </div>
 
-          <MissingImageBanner count={counts?.withoutImage ?? 0} noun="products" />
+          <MissingImageBanner
+            count={missingImageCount}
+            noun="products"
+            showingOnly={activeMissingImageFilter}
+            onShowOnly={() => {
+              setOnlyMissingImage(true);
+              setPage(1);
+            }}
+            onClearFilter={() => {
+              setOnlyMissingImage(false);
+              setPage(1);
+            }}
+          />
 
-          <div className="mt-6 flex-1 min-h-0 flex flex-col">
+          <div className="mt-6 flex-1 min-h-0 flex flex-col gap-3">
+            <BulkActionBar
+              selectedCount={del.selectedIds.length}
+              onClear={del.clearSelection}
+              onDelete={del.openBulkDelete}
+              isDeleting={del.isDeleting}
+            />
             <DataTable
               columns={columns}
               data={products}
+              selectable
+              getRowId={(r) => r.id}
+              selectedIds={del.selectedIds}
+              onSelectedIdsChange={del.setSelectedIds}
               pageSize={pageSize}
               pageSizeOptions={[10, 20, 30, 50]}
               page={data?.meta?.page ?? page}
@@ -382,16 +500,75 @@ export default function AdminProductsPage() {
         onClose={() => setIsImportOpen(false)}
         title="Products"
         sampleFileName="products"
+        sampleLoading={isLoadingCategories || isLoadingImportHsn || isLoadingImportAttributes}
         columns={[
           { key: "name", header: "Product Name", required: true, info: "Product name, max 200 characters.", samples: ["Cotton Kurti", "Silk Saree", "Kids T-Shirt"] },
           { key: "slug", header: "Product Code", required: true, info: "Your part of the code (e.g. KURTI_01). Capital letters, spaces become _. The category code is added in front automatically.", samples: ["KURTI_01", "SAREE_01", "TSHIRT_01"] },
-          { key: "category", header: "Category Name", required: true, info: "Must match an existing category name exactly.", samples: ["Women", "Women", "Kids"] },
-          { key: "brand", header: "Brand Name", info: "Must match an existing brand name. First brand is used if blank.", samples: ["Zelleroa Couture", "Zelleroa Couture", "Zelleroa Kids"] },
-          { key: "hsn", header: "HSN Code", required: true, info: "Must match an existing HSN code (e.g. 6109).", samples: ["6104", "5007", "6109"] },
-          { key: "gender", header: "Gender", required: true, info: "One of: men, women, kids, unisex, not_applicable.", samples: ["women", "women", "kids"] },
+          {
+            key: "category",
+            header: "Category Name",
+            required: true,
+            info: "Select a created category from the dropdown.",
+            options: categoryOptions.map((c) => c.label),
+            samples: [
+              categoryOptions[0]?.label ?? "Women",
+              categoryOptions[1]?.label ?? categoryOptions[0]?.label ?? "Women",
+              categoryOptions[2]?.label ?? categoryOptions[0]?.label ?? "Kids",
+            ],
+          },
+          {
+            key: "categoryCode",
+            header: "Category Code",
+            readOnlyLookup: {
+              sourceKey: "category",
+              entries: categoryLookupEntries,
+            },
+            info: "Auto-fills from Category Name (read-only).",
+            samples: [
+              categoryOptions[0]?.slug ?? "",
+              categoryOptions[1]?.slug ?? categoryOptions[0]?.slug ?? "",
+              categoryOptions[2]?.slug ?? categoryOptions[0]?.slug ?? "",
+            ],
+          },
+          {
+            key: "hsn",
+            header: "HSN Code",
+            required: true,
+            info: "Select an existing HSN code from the dropdown (e.g. 6109).",
+            options: importHsnCodes.map((h) => h.code),
+            samples: [
+              importHsnCodes[0]?.code ?? "6104",
+              importHsnCodes[1]?.code ?? importHsnCodes[0]?.code ?? "5007",
+              importHsnCodes[2]?.code ?? importHsnCodes[0]?.code ?? "6109",
+            ],
+          },
+          {
+            key: "gender",
+            header: "Gender",
+            required: true,
+            info: "Select one from the dropdown: men, women, kids, unisex, not_applicable.",
+            options: [...productGenderEnum.options],
+            samples: ["women", "women", "kids"],
+          },
+          ...importAttributes.map((attr) => {
+            const defaultLevelLabel = attr.type === "color" ? "Variant" : "SKU";
+            const isPrimaryDefault =
+              attr.type === "color" || attr.name.trim().toLowerCase() === "size";
+            return {
+              key: `attr_${attr.id}`,
+              header: attr.name,
+              info: `Select Yes (uses ${defaultLevelLabel}), Variant, SKU, or Info to attach ${attr.name} — or No / blank to skip.`,
+              options: ["Yes", "No", "Variant", "SKU", "Info"],
+              samples: [
+                isPrimaryDefault ? "Yes" : "No",
+                isPrimaryDefault ? "Yes" : "No",
+                isPrimaryDefault ? "Yes" : "No",
+              ],
+            };
+          }),
         ]}
-        hint="Category, Brand and HSN Code must already exist."
-        imageNotice="Product images cannot be sent in an Excel file. Imported products are created without one — open each product after the import and upload its images, along with its attributes."
+        hint="Category and HSN Code must already exist (pick from the Excel cell dropdowns). Category Code auto-fills from Category Name and is locked from editing. Under each attribute column (Color, Size, etc.), pick Yes (uses default Variant/SKU), Variant, SKU, or Info — or leave blank / No."
+        imageNotice="Product images cannot be sent in an Excel file. Imported products are created without one — open each product after the import to upload its images."
         prepare={(row) => {
           const find = <T,>(list: T[], key: (item: T) => string, value: unknown) =>
             list.find((item) => key(item).trim().toLowerCase() === String(value ?? "").trim().toLowerCase());
@@ -399,15 +576,53 @@ export default function AdminProductsPage() {
           const category = find(categoryOptions, (c) => c.label, row.category);
           if (!category) return { error: `Category "${row.category ?? ""}" not found` };
 
-          let brandId: string | undefined = brandOptions[0]?.value;
-          if (row.brand !== undefined) {
-            const brand = find(brandOptions, (b) => b.label, row.brand);
-            if (!brand) return { error: `Brand "${row.brand}" not found` };
-            brandId = brand.value;
+          const categoryCodeRaw = String(row.categoryCode ?? "").trim();
+          if (
+            categoryCodeRaw &&
+            categoryCodeRaw.toLowerCase() !== category.slug.trim().toLowerCase()
+          ) {
+            return {
+              error: `Category Code "${categoryCodeRaw}" does not match "${category.label}" (${category.slug})`,
+            };
           }
 
-          const hsn = hsnCodes.find((h) => h.code.trim().toLowerCase() === String(row.hsn ?? "").trim().toLowerCase());
+          const hsnRaw = String(row.hsn ?? "").trim().toLowerCase();
+          const hsn = importHsnCodes.find((h) => h.code.trim().toLowerCase() === hsnRaw);
           if (!hsn) return { error: `HSN code "${row.hsn ?? ""}" not found` };
+
+          const parsedAttributes: Array<{ attributeId: string; variationLevel: VariationLevel }> = [];
+          for (const attr of importAttributes) {
+            const cellRaw = row[`attr_${attr.id}`];
+            const valText = cellRaw === undefined || cellRaw === null ? "" : String(cellRaw).trim();
+            if (!valText) continue;
+
+            const normalized = valText.toLowerCase();
+            if (normalized === "no" || normalized === "false" || normalized === "0") {
+              continue;
+            }
+            if (normalized === "yes" || normalized === "true" || normalized === "1") {
+              parsedAttributes.push({
+                attributeId: attr.id,
+                variationLevel: attr.type === "color" ? "VARIANT" : "SKU",
+              });
+              continue;
+            }
+            if (normalized === "variant") {
+              parsedAttributes.push({ attributeId: attr.id, variationLevel: "VARIANT" });
+              continue;
+            }
+            if (normalized === "sku") {
+              parsedAttributes.push({ attributeId: attr.id, variationLevel: "SKU" });
+              continue;
+            }
+            if (normalized === "info") {
+              parsedAttributes.push({ attributeId: attr.id, variationLevel: "INFO" });
+              continue;
+            }
+            return {
+              error: `Invalid value "${valText}" for "${attr.name}". Use Yes, No, Variant, SKU, or Info.`,
+            };
+          }
 
           const prefix = category.slug ? `${category.slug.toUpperCase()}_` : "";
           const suffix = String(row.slug ?? "").trim().toUpperCase().replace(/\s+/g, "_");
@@ -415,13 +630,13 @@ export default function AdminProductsPage() {
             name: row.name,
             slug: suffix ? `${prefix}${suffix}` : "",
             categoryId: category.value,
-            brandId,
             hsnCodeId: hsn.id,
             gender: typeof row.gender === "string" ? row.gender.toLowerCase().replace(/\s+/g, "_") : row.gender,
+            ...(parsedAttributes.length > 0 ? { attributes: parsedAttributes } : {}),
           };
         }}
         schema={createAdminProductSchema}
-        createRow={(payload) => createMutation.mutateAsync(payload)}
+        createRow={(payload) => createAdminProduct(payload)}
         onImported={() => {
           refetch();
           refetchCounts();
@@ -434,7 +649,7 @@ export default function AdminProductsPage() {
           setIsCreateOpen(false);
           setCreatedProductId(null);
           setCreatedProductName("");
-          refetch();
+          void syncAfterMutation();
         }}
         title={createdProductId ? "Choose Attributes" : "Add Product"}
         description={
@@ -461,7 +676,7 @@ export default function AdminProductsPage() {
                   setIsCreateOpen(false);
                   setCreatedProductId(null);
                   setCreatedProductName("");
-                  refetch();
+                  void syncAfterMutation();
                 }}
                 className="h-10 rounded-xl bg-theme-primary hover:bg-theme-primary-hover px-5 text-sm font-semibold text-white transition-colors"
               >
@@ -495,7 +710,7 @@ export default function AdminProductsPage() {
                   setCreatedProductName(formData.name);
                 } else {
                   setIsCreateOpen(false);
-                  refetch();
+                  void syncAfterMutation();
                 }
               } catch (err: any) {
                 toast.error("Failed to create product", err?.message || "Please try again.");
@@ -511,6 +726,7 @@ export default function AdminProductsPage() {
         onClose={() => {
           setIsEditOpen(false);
           setSelectedProduct(null);
+          void syncAfterMutation();
         }}
         title="Update Product"
         description="Update the selected product"
@@ -552,7 +768,7 @@ export default function AdminProductsPage() {
 
                 setIsEditOpen(false);
                 setSelectedProduct(null);
-                refetch();
+                void syncAfterMutation();
               } catch (err: any) {
                 toast.error("Failed to update product", err?.message || "Please try again.");
               }
@@ -579,27 +795,7 @@ export default function AdminProductsPage() {
       </FormModal>
 
       {/* DELETE DIALOG */}
-      <ConfirmDialog
-        open={!!deleteId}
-        onClose={() => setDeleteId(null)}
-        onConfirm={async () => {
-          if (deleteId) {
-            try {
-              await deleteMutation.mutateAsync(deleteId);
-              toast.success("Product deleted", "The product was removed successfully.");
-              setDeleteId(null);
-              refetch();
-            } catch (err: any) {
-              toast.error("Failed to delete product", err?.message || "Please try again.");
-            }
-          }
-        }}
-        title="Delete Product"
-        description="Are you sure you want to delete this product? This action cannot be undone."
-        confirmText="Delete"
-        variant="destructive"
-        isLoading={deleteMutation.isPending}
-      />
+      <ConfirmDialog {...del.confirmProps} />
     </div>
   );
 }

@@ -3,16 +3,26 @@
 import { useState, useEffect, useMemo } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
 import {
   useVariants,
+  useVariantsCount,
   useVariantUnitPrices,
   useCreateVariant,
   useUpdateVariant,
+  useImportVariantRow,
   useDeleteVariant,
 } from "@/features/variants/hooks";
 import { toast } from "@/components/ui/Toast";
 import { useProducts } from "@/features/products/hooks";
-import { useUnits } from "@/features/units/hooks";
+import { getAdminProducts } from "@/features/products/api/get-products";
+import { getAdminStyleList } from "@/features/styles/api/get-styles";
+import { importAdminVariantRow } from "@/features/variants/api/get-variants";
+import { useConfiguredAttributesForProduct } from "@/features/attributes/hooks/use-attributes";
+import { ExcelImportDialog, type ImportColumn } from "@/components/common/ExcelImportDialog";
+import { NoImagePlaceholder } from "@/components/common/NoImagePlaceholder";
+import { MissingImageBanner } from "@/components/common/MissingImageBanner";
+import { importVariantRowSchema } from "@/features/variants/validations/admin-variant.schema";
 import { formatMeasurementLabel } from "@/features/variants/utils/measurement.util";
 import { DataTable } from "@/components/admin/data-table/DataTable";
 import {
@@ -24,6 +34,8 @@ import { ErrorState } from "@/components/ui/error-state";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { BulkActionBar } from "@/components/admin/BulkActionBar";
+import { useCatalogDelete } from "@/features/catalog/hooks/use-catalog-delete";
 import { FormModal } from "@/components/common/FormModal";
 import { SearchInput } from "@/components/ui/search-input";
 import { ClearFiltersButton } from "@/components/common/clear-filters-button";
@@ -35,8 +47,6 @@ import {
   Trash2,
   Package,
   Check,
-  CheckCircle2,
-  XCircle,
   ImageIcon,
   Eye,
   LayoutList,
@@ -46,8 +56,8 @@ import {
   ChevronRight,
   Filter,
   Loader2,
-  ArrowLeftRight,
   AlertCircle,
+  Upload,
 } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { AdminVariantResponse } from "@/features/variants/types";
@@ -62,6 +72,24 @@ import { CanAct } from "@/features/access";
 
 type ViewMode = "table" | "cards";
 
+function parseVariantImportBool(
+  val: unknown,
+  fieldLabel: string,
+  fallback: boolean
+): { value: boolean } | { error: string } {
+  if (val === undefined || val === null || String(val).trim() === "") {
+    return { value: fallback };
+  }
+  const normalized = String(val).trim().toLowerCase();
+  if (normalized === "yes" || normalized === "true" || normalized === "1") {
+    return { value: true };
+  }
+  if (normalized === "no" || normalized === "false" || normalized === "0") {
+    return { value: false };
+  }
+  return { error: `Invalid ${fieldLabel} value "${String(val)}". Use Yes or No.` };
+}
+
 export default function AdminVariantsPage() {
   const [search, setSearch] = useState("");
   const [selectedProductFilter, setSelectedProductFilter] =
@@ -71,13 +99,19 @@ export default function AdminVariantsPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(12);
 
-  const [deleteTarget, setDeleteTarget] = useState<{
-    productUuid: string;
-    variantUuid: string;
-  } | null>(null);
+  const del = useCatalogDelete({
+    endpoint: "/api/admin/variants/bulk-delete",
+    itemLabel: "Product Item",
+    pluralLabel: "Product Items",
+    onDeleted: async () => {
+      await syncAfterMutation(true);
+    },
+  });
 
   // Add Stepper State
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [isImportOpen, setIsImportOpen] = useState(false);
+  const [selectedImportProductId, setSelectedImportProductId] = useState<string>("");
   const [createStep, setCreateStep] = useState<1 | 2 | 3 | 4>(1);
   const [createdVariant, setCreatedVariant] = useState<{
     id: string;
@@ -95,10 +129,20 @@ export default function AdminVariantsPage() {
   // Customer Preview Modal State
   const [previewVariant, setPreviewVariant] =
     useState<AdminVariantResponse | null>(null);
+  const [onlyMissingImage, setOnlyMissingImage] = useState(false);
 
   useEffect(() => {
     setPage(1);
   }, [search, selectedProductFilter]);
+
+  const { data: counts, refetch: refetchCounts } = useVariantsCount({
+    search: search || undefined,
+    productIds: selectedProductFilter ? [selectedProductFilter] : undefined,
+  });
+
+  const missingImageCount = counts?.withoutImage ?? 0;
+  const activeMissingImageFilter =
+    onlyMissingImage && (counts === undefined || missingImageCount > 0);
 
   // Main Variants Query
   const { data, isLoading, error, refetch } = useVariants({
@@ -106,14 +150,55 @@ export default function AdminVariantsPage() {
     pageSize,
     search: search || undefined,
     productIds: selectedProductFilter ? [selectedProductFilter] : undefined,
+    ...(activeMissingImageFilter ? { missingImage: true } : {}),
   });
 
   // Reference queries
   const { data: productsData } = useProducts({ pageSize: 100 });
-  const { data: unitsData } = useUnits({ pageSize: 100 });
+
+  // Reference datasets for the Bulk Variant Import modal (fetched lazily only while open).
+  const { data: allProductsForImport, isLoading: isLoadingImportProducts } = useQuery({
+    queryKey: ["admin", "products", "all-for-variant-import"],
+    enabled: isImportOpen,
+    staleTime: 60 * 1000,
+    queryFn: async () => {
+      const first = await getAdminProducts({ page: 1, pageSize: 100, isActive: true, sortBy: "name", sortOrder: "asc" });
+      const list = [...(first.data ?? [])];
+      const totalPages = first.meta?.totalPages ?? 1;
+      for (let p = 2; p <= totalPages; p++) {
+        const res = await getAdminProducts({ page: p, pageSize: 100, isActive: true, sortBy: "name", sortOrder: "asc" });
+        list.push(...(res.data ?? []));
+      }
+      return list;
+    },
+  });
+
+  const { data: allStylesForImport, isLoading: isLoadingImportStyles } = useQuery({
+    queryKey: ["admin", "styles", "all-for-variant-import"],
+    enabled: isImportOpen,
+    staleTime: 60 * 1000,
+    queryFn: async () => {
+      const first = await getAdminStyleList({ page: 1, pageSize: 100, isActive: true });
+      const list = [...(first.data ?? [])];
+      const totalPages = first.meta?.totalPages ?? 1;
+      for (let p = 2; p <= totalPages; p++) {
+        const res = await getAdminStyleList({ page: p, pageSize: 100, isActive: true });
+        list.push(...(res.data ?? []));
+      }
+      return list;
+    },
+  });
+
+  const {
+    data: configuredProductAttributes,
+    isLoading: isLoadingImportProductAttributes,
+  } = useConfiguredAttributesForProduct(
+    isImportOpen && selectedImportProductId ? selectedImportProductId : null
+  );
 
   const createMutation = useCreateVariant();
   const updateMutation = useUpdateVariant();
+  const importMutation = useImportVariantRow();
   const deleteMutation = useDeleteVariant();
 
   // Unit prices for the newly created item in the modal stepper
@@ -125,7 +210,205 @@ export default function AdminVariantsPage() {
 
   const variants = data?.data ?? [];
   const products = productsData?.data ?? [];
-  const units = unitsData?.data ?? [];
+
+  const importProducts = useMemo(
+    () => (allProductsForImport ?? []).filter((p) => p.isActive !== false),
+    [allProductsForImport]
+  );
+  const importStyles = useMemo(
+    () => (allStylesForImport ?? []).filter((s) => s.isActive !== false),
+    [allStylesForImport]
+  );
+
+  const sortedImportProducts = useMemo(
+    () => [...importProducts].sort((a, b) => a.name.localeCompare(b.name)),
+    [importProducts]
+  );
+  const sortedImportStyles = useMemo(
+    () => [...importStyles].sort((a, b) => a.name.localeCompare(b.name)),
+    [importStyles]
+  );
+
+  const selectedImportProduct = useMemo(
+    () => sortedImportProducts.find((p) => p.id === selectedImportProductId) ?? null,
+    [sortedImportProducts, selectedImportProductId]
+  );
+  const selectedProductStyles = useMemo(
+    () =>
+      selectedImportProductId
+        ? sortedImportStyles.filter((s) => s.productId === selectedImportProductId)
+        : [],
+    [sortedImportStyles, selectedImportProductId]
+  );
+  const selectedProductStyleNames = useMemo(
+    () => selectedProductStyles.map((s) => s.name),
+    [selectedProductStyles]
+  );
+  const productLookupEntries = useMemo(
+    () =>
+      selectedImportProduct
+        ? [{ key: selectedImportProduct.name, value: selectedImportProduct.slug }]
+        : [],
+    [selectedImportProduct]
+  );
+  const styleLookupEntries = useMemo(
+    () => selectedProductStyles.map((s) => ({ key: s.name, value: s.slug })),
+    [selectedProductStyles]
+  );
+  const orderedImportAttributes = useMemo(() => {
+    if (!selectedImportProductId) return [];
+    const list = configuredProductAttributes ?? [];
+    const priority = (attr: (typeof list)[number]) => {
+      const name = attr.name.trim().toLowerCase();
+      const slug = attr.slug.trim().toLowerCase();
+      if (attr.type === "color" || name === "color" || name === "colour" || slug === "color") {
+        return 0;
+      }
+      if (name === "size" || slug === "size") return 1;
+      return 2;
+    };
+    return [...list].sort(
+      (a, b) =>
+        priority(a) - priority(b) ||
+        a.sortOrder - b.sortOrder ||
+        a.name.localeCompare(b.name)
+    );
+  }, [selectedImportProductId, configuredProductAttributes]);
+
+  const variantImportColumns = useMemo<ImportColumn[]>(() => {
+    const sampleStyle1 = selectedProductStyles[0];
+    const sampleStyle2 = selectedProductStyles[1] ?? selectedProductStyles[0];
+    const sampleProdName = selectedImportProduct?.name ?? "";
+    const sampleProdSlug = selectedImportProduct?.slug ?? "";
+
+    const activeValuesOf = (attr: (typeof orderedImportAttributes)[number]) =>
+      attr.values.filter((v) => v.isActive !== false).map((v) => v.value);
+
+    const firstColorAttr = orderedImportAttributes.find(
+      (a) => a.type === "color" || a.name.trim().toLowerCase() === "color"
+    );
+    const firstColorVals = firstColorAttr ? activeValuesOf(firstColorAttr) : [];
+    const sampleColor1 = firstColorVals[0] ?? "BLACK";
+    const sampleColor2 = firstColorVals[1] ?? firstColorVals[0] ?? "WHITE";
+    const toCodePart = (raw: string) =>
+      raw
+        .trim()
+        .toUpperCase()
+        .replace(/[^A-Z0-9]+/g, "_")
+        .replace(/^_+|_+$/g, "");
+
+    const prodPrefix = sampleProdSlug ? `${sampleProdSlug.toUpperCase()}_` : "";
+    const sampleItemCode1 = `${prodPrefix}${toCodePart(sampleColor1) || "ITEM_1"}`;
+    const sampleItemCode2 = `${prodPrefix}${toCodePart(sampleColor2) || "ITEM_2"}`;
+
+    return [
+      {
+        key: "product",
+        header: "Product Name",
+        required: true,
+        info: "Pre-scoped to the selected Product above.",
+        options: sampleProdName ? [sampleProdName] : [],
+        samples: sampleProdName ? [sampleProdName, sampleProdName] : [],
+      },
+      {
+        key: "productCode",
+        header: "Product Code",
+        readOnlyLookup: {
+          sourceKey: "product",
+          entries: productLookupEntries,
+        },
+        info: "Auto-fills from Product Name (read-only).",
+        samples: sampleProdSlug ? [sampleProdSlug, sampleProdSlug] : [],
+      },
+      {
+        key: "style",
+        header: "Style",
+        required: true,
+        info: "Select an existing Style belonging to this Product.",
+        options: selectedProductStyleNames,
+        samples: sampleStyle1
+          ? [sampleStyle1.name, (sampleStyle2 ?? sampleStyle1).name]
+          : [],
+      },
+      {
+        key: "styleCode",
+        header: "Style Code",
+        readOnlyLookup: {
+          sourceKey: "style",
+          entries: styleLookupEntries,
+        },
+        info: "Auto-fills from Style (read-only).",
+        samples: sampleStyle1
+          ? [sampleStyle1.slug, (sampleStyle2 ?? sampleStyle1).slug]
+          : [],
+      },
+      ...orderedImportAttributes.map((attr): ImportColumn => {
+        const vals = activeValuesOf(attr);
+        const isRequired =
+          attr.isRequired || (attr.variationLevel === "SKU" && vals.length > 0);
+        return {
+          key: `attr_${attr.id}`,
+          header: attr.name,
+          required: isRequired,
+          info: `Select ${attr.name} from the dropdown${isRequired ? " (required for this product)" : ""}.`,
+          options: vals,
+          samples: [vals[0] ?? "", vals[1] ?? vals[0] ?? ""],
+        };
+      }),
+      {
+        key: "slug",
+        header: "Item Code",
+        required: true,
+        info: "Required unique item code (uppercase with underscores, max 255 characters).",
+        samples: [sampleItemCode1, sampleItemCode2],
+      },
+      {
+        key: "isFeatured",
+        header: "Featured Item",
+        info: "Yes or No (defaults to No).",
+        options: ["Yes", "No"],
+        samples: ["No", "Yes"],
+      },
+      {
+        key: "sku",
+        header: "SKU",
+        required: true,
+        info: "Required unique SKU code (max 100 characters).",
+        samples: ["SKU-SAMPLE-01", "SKU-SAMPLE-02"],
+      },
+      {
+        key: "defaultPrice",
+        header: "Price (₹)",
+        type: "number",
+        info: "Optional price (>= 0). Leave blank to use the Style's base price.",
+        samples: [
+          sampleStyle1?.basePrice ?? 1299,
+          sampleStyle2?.basePrice ?? 1799,
+        ],
+      },
+      {
+        key: "initialStock",
+        header: "Stock",
+        type: "number",
+        info: "Optional whole number >= 0 (defaults to 0).",
+        samples: [10, 10],
+      },
+      {
+        key: "activate",
+        header: "Active",
+        info: "Yes or No (defaults to Yes).",
+        options: ["Yes", "No"],
+        samples: ["Yes", "Yes"],
+      },
+    ];
+  }, [
+    selectedImportProduct,
+    selectedProductStyles,
+    selectedProductStyleNames,
+    productLookupEntries,
+    styleLookupEntries,
+    orderedImportAttributes,
+  ]);
 
   const totalItems = data?.meta?.total ?? variants.length;
   const totalPages =
@@ -152,10 +435,26 @@ export default function AdminVariantsPage() {
   const handleClearFilters = () => {
     setSearch("");
     setSelectedProductFilter("");
+    setOnlyMissingImage(false);
     setPage(1);
   };
 
-  const hasActiveFilters = search.trim() !== "" || selectedProductFilter !== "";
+  const hasActiveFilters =
+    search.trim() !== "" ||
+    selectedProductFilter !== "" ||
+    activeMissingImageFilter;
+
+  const syncAfterMutation = async (stepBackOnEmpty = false) => {
+    if (stepBackOnEmpty && variants.length === 1 && page > 1) {
+      setPage(page - 1);
+    }
+    refetch();
+    const countsRes = await refetchCounts();
+    if (onlyMissingImage && (countsRes.data?.withoutImage ?? 0) === 0) {
+      setOnlyMissingImage(false);
+      setPage(1);
+    }
+  };
 
   const handleToggleStatus = async (
     variant: AdminVariantResponse,
@@ -184,41 +483,23 @@ export default function AdminVariantsPage() {
     }
   };
 
-  const handleToggleStock = async (
-    variant: AdminVariantResponse,
-    nextOutOfStock: boolean
-  ) => {
-    try {
-      await updateMutation.mutateAsync({
-        productUuid: variant.productId,
-        variantUuid: variant.id,
-        data: { outOfStock: nextOutOfStock },
-      });
-      refetch();
-    } catch (err) {
-      console.error("Failed to toggle Item stock", err);
-    }
-  };
-
   const columns: ColumnDef<AdminVariantResponse>[] = [
     {
       accessorKey: "primaryImage",
       header: "Image",
       cell: ({ row }) => {
         const imageUrl = row.original.primaryImage;
-        return (
-          <div className="relative h-12 w-12 flex-shrink-0 overflow-hidden rounded-xl border border-[var(--color-neutral-200)] bg-[var(--color-neutral-100)] flex items-center justify-center">
-            {imageUrl ? (
-              <Image
-                src={imageUrl}
-                alt={row.original.variantName || "Variant"}
-                fill
-                className="object-cover"
-              />
-            ) : (
-              <Package className="h-5 w-5 text-[var(--color-neutral-400)]" />
-            )}
+        return imageUrl ? (
+          <div className="relative h-12 w-12 flex-shrink-0 overflow-hidden rounded-xl border border-[var(--color-neutral-200)] bg-[var(--color-neutral-100)]">
+            <Image
+              src={imageUrl}
+              alt={row.original.variantName || "Variant"}
+              fill
+              className="object-cover"
+            />
           </div>
+        ) : (
+          <NoImagePlaceholder size={48} />
         );
       },
     },
@@ -317,35 +598,21 @@ export default function AdminVariantsPage() {
       header: "Stock",
       cell: ({ row }) => {
         const isOutOfStock = Boolean(row.original.outOfStock);
-        const isRowPending =
-          updateMutation.isPending &&
-          updateMutation.variables?.variantUuid === row.original.id;
 
         return (
-          <button
-            type="button"
-            onClick={() => handleToggleStock(row.original, !isOutOfStock)}
-            disabled={isRowPending}
-            title={isOutOfStock ? "Click to mark In Stock" : "Click to mark Out of Stock"}
-            className={`group inline-flex items-center justify-between min-w-[132px] h-8 px-3 rounded-md text-xs font-bold border bg-white cursor-pointer shadow-xs transition-all hover:shadow-sm active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed disabled:active:scale-100 ${!isOutOfStock
-                ? "text-emerald-700 border-emerald-300 hover:bg-emerald-50"
-                : "text-rose-700 border-rose-300 hover:bg-rose-50"
-              }`}
+          <span
+            className={`inline-flex items-center gap-1 text-xs font-medium whitespace-nowrap ${
+              !isOutOfStock ? "text-emerald-700" : "text-red-600"
+            }`}
           >
-            <span className="flex items-center gap-1.5 whitespace-nowrap">
-              {isRowPending ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-              ) : !isOutOfStock ? (
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-              ) : (
-                <XCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-              )}
-              <span className="whitespace-nowrap select-none">{!isOutOfStock ? "In Stock" : "Out of Stock"}</span>
-            </span>
-            {!isRowPending && (
-              <ArrowLeftRight className="w-3 h-3 opacity-40 group-hover:opacity-80 transition-opacity shrink-0 ml-1.5" />
-            )}
-          </button>
+            <span
+              className={`h-1.5 w-1.5 rounded-full shrink-0 ${
+                !isOutOfStock ? "bg-emerald-500" : "bg-red-500"
+              }`}
+              aria-hidden="true"
+            />
+            <span>{!isOutOfStock ? "In Stock" : "Out of Stock"}</span>
+          </span>
         );
       },
     },
@@ -410,12 +677,7 @@ export default function AdminVariantsPage() {
               variant="ghost"
               size="icon"
               title="Delete item"
-              onClick={() =>
-                setDeleteTarget({
-                  productUuid: row.original.productId,
-                  variantUuid: row.original.id,
-                })
-              }
+              onClick={() => del.openSingleDelete(row.original.id, row.original.variantName)}
             >
               <Trash2 className="h-4 w-4 text-[var(--color-error-600)]" />
             </Button>
@@ -429,7 +691,7 @@ export default function AdminVariantsPage() {
     setIsCreateOpen(false);
     setCreateStep(1);
     setCreatedVariant(null);
-    refetch();
+    void syncAfterMutation();
   };
 
   // Check permission / auth errors FIRST — before isLoading — so that even when
@@ -607,6 +869,18 @@ export default function AdminVariantsPage() {
 
               <CanAct action="CREATE">
                 <Button
+                  variant="outline"
+                  onClick={() => {
+                    setSelectedImportProductId(selectedProductFilter || "");
+                    setIsImportOpen(true);
+                  }}
+                  className="h-11 rounded-xl px-5 text-sm font-semibold"
+                >
+                  <Upload className="mr-2 h-4 w-4" />
+                  Import
+                </Button>
+
+                <Button
                   onClick={() => {
                     setCreateStep(1);
                     setCreatedVariant(null);
@@ -621,12 +895,37 @@ export default function AdminVariantsPage() {
             </div>
           </div>
 
+          <MissingImageBanner
+            count={missingImageCount}
+            noun="variants"
+            showingOnly={activeMissingImageFilter}
+            onShowOnly={() => {
+              setOnlyMissingImage(true);
+              setPage(1);
+            }}
+            onClearFilter={() => {
+              setOnlyMissingImage(false);
+              setPage(1);
+            }}
+          />
+
           {/* VIEW RENDERER: Table View vs Customer Card View */}
           <div className="mt-6 flex-1 min-h-0 flex flex-col">
             {viewMode === "table" ? (
-              <DataTable
-                columns={columns}
-                data={variants}
+              <div className="flex flex-1 min-h-0 flex-col gap-3">
+                <BulkActionBar
+                  selectedCount={del.selectedIds.length}
+                  onClear={del.clearSelection}
+                  onDelete={del.openBulkDelete}
+                  isDeleting={del.isDeleting}
+                />
+                <DataTable
+                  columns={columns}
+                  data={variants}
+                  selectable
+                  getRowId={(r) => r.id}
+                  selectedIds={del.selectedIds}
+                  onSelectedIdsChange={del.setSelectedIds}
                 pageSize={pageSize}
                 pageSizeOptions={[10, 12, 20, 30, 50]}
                 page={page}
@@ -638,7 +937,8 @@ export default function AdminVariantsPage() {
                   setPage(1);
                 }}
                 className="bg-white"
-              />
+                />
+              </div>
             ) : (
               <div className="flex-1 min-h-0 overflow-y-auto flex flex-col justify-between pr-1 pb-4">
                 {variants.length === 0 ? (
@@ -648,7 +948,7 @@ export default function AdminVariantsPage() {
                       No Items found
                     </h3>
                     <p className="text-xs text-neutral-400 mt-1 max-w-sm">
-                      {search || selectedProductFilter
+                      {hasActiveFilters
                         ? "Try clearing filters or search query to find Items."
                         : "Start by adding your first product Item."}
                     </p>
@@ -684,15 +984,9 @@ export default function AdminVariantsPage() {
                             setEditTab("images");
                             setIsEditOpen(true);
                           }}
-                          onDelete={(v) =>
-                            setDeleteTarget({
-                              productUuid: v.productId,
-                              variantUuid: v.id,
-                            })
-                          }
+                          onDelete={(v) => del.openSingleDelete(v.id, v.variantName)}
                           onPreview={(v) => setPreviewVariant(v)}
                           onToggleStatus={handleToggleStatus}
-                          onToggleStock={handleToggleStock}
                         />
                       ))}
                     </div>
@@ -759,6 +1053,212 @@ export default function AdminVariantsPage() {
         </div>
       </AdminContent>
 
+      {/* IMPORT VARIANTS MODAL */}
+      <ExcelImportDialog
+        open={isImportOpen}
+        onClose={() => {
+          setIsImportOpen(false);
+          setSelectedImportProductId("");
+        }}
+        title="Variants"
+        sampleFileName={
+          selectedImportProduct ? `variants-${selectedImportProduct.slug}` : "variants"
+        }
+        resetKey={selectedImportProductId}
+        sampleLoading={
+          isLoadingImportProducts ||
+          isLoadingImportStyles ||
+          (Boolean(selectedImportProductId) && isLoadingImportProductAttributes)
+        }
+        sampleDisabled={
+          !selectedImportProduct ||
+          isLoadingImportStyles ||
+          selectedProductStyles.length === 0
+        }
+        uploadDisabled={
+          !selectedImportProduct ||
+          isLoadingImportProductAttributes ||
+          selectedProductStyles.length === 0
+        }
+        beforeStepOne={
+          <div className="space-y-2 rounded-xl border border-[var(--color-neutral-200)] bg-[var(--color-neutral-50)]/60 p-4">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="text-sm">
+                <p className="font-medium text-[var(--color-neutral-900)]">
+                  Select Product <span className="text-[var(--color-error-600)]">*</span>
+                </p>
+                <p className="text-xs text-[var(--color-neutral-600)]">
+                  The Style dropdown and Attribute columns in the Excel will match only this product.
+                </p>
+              </div>
+              <div className="w-full sm:w-72">
+                <Select
+                  value={selectedImportProductId}
+                  onValueChange={(val) => setSelectedImportProductId(val)}
+                  placeholder={isLoadingImportProducts ? "Loading products…" : "Select product"}
+                  options={sortedImportProducts.map((p) => ({
+                    value: p.id,
+                    label: p.name,
+                  }))}
+                  searchable
+                  expandContainer
+                />
+              </div>
+            </div>
+            {selectedImportProduct && !isLoadingImportStyles && selectedProductStyles.length === 0 && (
+              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                No active Styles found for &ldquo;{selectedImportProduct.name}&rdquo;. Create a Style for this product first before importing variants.
+              </p>
+            )}
+            {selectedImportProduct && !isLoadingImportProductAttributes && orderedImportAttributes.length === 0 && (
+              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                No attributes are configured on &ldquo;{selectedImportProduct.name}&rdquo;. Configure its attributes (e.g. Color, Size) under Products first if needed.
+              </p>
+            )}
+          </div>
+        }
+        columns={variantImportColumns}
+        hint="Product Name, Style, and attribute values must already exist (pick from the Excel cell dropdowns). Product Code and Style Code auto-fill automatically and are locked from editing. Each row creates one SKU — use the same Item Code across rows that add multiple sizes to the same Color."
+        imageNotice="Variant images cannot be sent in an Excel file. Open the Style or Variant afterwards to upload photos per color."
+        prepare={(row) => {
+          const eq = (a: string, b: unknown) =>
+            a.trim().toLowerCase() === String(b ?? "").trim().toLowerCase();
+
+          if (!selectedImportProduct) {
+            return { error: "Select a Product above before importing" };
+          }
+
+          const productRaw = String(row.product ?? "").trim();
+          if (!productRaw) return { error: "Product Name is required" };
+          const matchedProduct = importProducts.find((p) => eq(p.name, productRaw));
+          if (!matchedProduct) return { error: `Product "${productRaw}" not found` };
+          if (matchedProduct.id !== selectedImportProduct.id) {
+            return {
+              error: `Row product is "${matchedProduct.name}", but "${selectedImportProduct.name}" is selected above`,
+            };
+          }
+
+          const productCodeRaw = String(row.productCode ?? "").trim();
+          if (productCodeRaw && !eq(matchedProduct.slug, productCodeRaw)) {
+            return {
+              error: `Product Code "${productCodeRaw}" does not match "${matchedProduct.name}" (${matchedProduct.slug})`,
+            };
+          }
+
+          const styleRaw = String(row.style ?? "").trim();
+          if (!styleRaw) return { error: "Style is required" };
+          const matchedStyle = importStyles.find(
+            (s) =>
+              s.productId === matchedProduct.id &&
+              (eq(s.name, styleRaw) || eq(s.slug, styleRaw))
+          );
+          if (!matchedStyle) {
+            const elsewhere = importStyles.find(
+              (s) => eq(s.name, styleRaw) || eq(s.slug, styleRaw)
+            );
+            if (elsewhere) {
+              return {
+                error: `Style "${styleRaw}" belongs to "${elsewhere.productName}", not "${matchedProduct.name}"`,
+              };
+            }
+            return { error: `Style "${styleRaw}" not found under "${matchedProduct.name}"` };
+          }
+
+          const styleCodeRaw = String(row.styleCode ?? "").trim();
+          if (styleCodeRaw) {
+            const matchesStyleCode = selectedProductStyles.some(
+              (s) => eq(s.name, styleRaw) && eq(s.slug, styleCodeRaw)
+            );
+            if (!matchesStyleCode && !eq(matchedStyle.slug, styleCodeRaw)) {
+              return {
+                error: `Style Code "${styleCodeRaw}" does not match "${matchedStyle.name}" (${matchedStyle.slug})`,
+              };
+            }
+          }
+
+          const selectedAttributes: Array<{ attributeId: string; valueName: string }> = [];
+          for (const attr of orderedImportAttributes) {
+            const cellRaw = row[`attr_${attr.id}`];
+            const valText = cellRaw === undefined || cellRaw === null ? "" : String(cellRaw).trim();
+            const activeVals = attr.values.filter((v) => v.isActive !== false);
+            const isRequired =
+              attr.isRequired || (attr.variationLevel === "SKU" && activeVals.length > 0);
+            if (!valText) {
+              if (isRequired) {
+                return { error: `${attr.name} is required for "${matchedProduct.name}"` };
+              }
+              continue;
+            }
+            if (valText.includes(",")) {
+              return {
+                error: `Select a single value for ${attr.name} per row (each row maps to one SKU)`,
+              };
+            }
+            const matchedVal = activeVals.find((v) => eq(v.value, valText));
+            if (!matchedVal) {
+              return { error: `"${valText}" not found in ${attr.name}` };
+            }
+            selectedAttributes.push({
+              attributeId: attr.id,
+              valueName: matchedVal.value,
+            });
+          }
+
+          const rawSlug = String(row.slug ?? "").trim();
+          if (!rawSlug) return { error: "Item Code is required" };
+          const slug = rawSlug.toUpperCase().replace(/\s+/g, "_");
+          if (slug.length > 255) {
+            return { error: "Item Code cannot exceed 255 characters" };
+          }
+
+          const isFeaturedRes = parseVariantImportBool(row.isFeatured, "Featured Item", false);
+          if ("error" in isFeaturedRes) return isFeaturedRes;
+
+          const sku = String(row.sku ?? "").trim();
+          if (!sku) return { error: "SKU is required" };
+          if (sku.length > 100) {
+            return { error: "SKU cannot exceed 100 characters" };
+          }
+
+          let defaultPrice: number | undefined;
+          if (row.defaultPrice !== undefined && String(row.defaultPrice).trim() !== "") {
+            const num = Number(row.defaultPrice);
+            if (!Number.isFinite(num) || num < 0) {
+              return { error: "Price must be a valid number >= 0" };
+            }
+            defaultPrice = num;
+          }
+
+          let initialStock = 0;
+          if (row.initialStock !== undefined && String(row.initialStock).trim() !== "") {
+            const num = Number(row.initialStock);
+            if (!Number.isFinite(num) || !Number.isInteger(num) || num < 0) {
+              return { error: "Stock must be a non-negative whole number" };
+            }
+            initialStock = num;
+          }
+
+          const activateRes = parseVariantImportBool(row.activate, "Active", true);
+          if ("error" in activateRes) return activateRes;
+
+          return {
+            styleUuid: matchedStyle.id,
+            attributes: selectedAttributes,
+            slug,
+            isFeatured: isFeaturedRes.value,
+            sku,
+            ...(defaultPrice !== undefined ? { defaultPrice } : {}),
+            initialStock,
+            activate: activateRes.value,
+          };
+        }}
+        schema={importVariantRowSchema}
+        createRow={(payload) => importAdminVariantRow(payload as never)}
+        onImported={() => {
+          void syncAfterMutation();
+        }}
+      />
+
       {/* CREATE MODAL WITH STEPPER & STOREFRONT CARD PREVIEW */}
       <FormModal
         open={isCreateOpen}
@@ -774,9 +1274,9 @@ export default function AdminVariantsPage() {
         }
         description={
           createStep === 1
-            ? "Step 1 of 4: Basic details — name, description and dietary type"
+            ? "Step 1 of 4: Select product, style, variation attributes, and item code"
             : createStep === 2
-              ? "Step 2 of 4: Add the pack sizes (e.g. 250g, 500g) and price for each"
+              ? "Step 2 of 4: Add sizes / units, SKUs, and prices for this variant"
               : createStep === 3
                 ? "Step 3 of 4: Upload photos for this item"
                 : "Step 4 of 4: See how this item will look to customers"
@@ -866,13 +1366,14 @@ export default function AdminVariantsPage() {
               try {
                 const res = await createMutation.mutateAsync({
                   productUuid: formData.productId!,
+                  styleUuid: formData.styleId || undefined,
                   data: payload,
                 });
 
                 if (res && res.data) {
                   setCreatedVariant({
                     id: res.data.id,
-                    productId: res.data.productId,
+                    productId: res.data.productId || formData.productId!,
                     name: res.data.variantName || formData.variantName || "Variant",
                     variantData: res.data,
                   });
@@ -1018,7 +1519,7 @@ export default function AdminVariantsPage() {
         onClose={() => {
           setIsEditOpen(false);
           setSelectedVariant(null);
-          refetch();
+          void syncAfterMutation();
         }}
         title={`Update Item: ${selectedVariant?.variantName || ""}`}
         description="Update Item details or manage product images"
@@ -1072,6 +1573,7 @@ export default function AdminVariantsPage() {
               <VariantForm
                 initialData={{
                   productId: selectedVariant.productId,
+                  styleId: selectedVariant.styleId,
                   variantName: selectedVariant.variantName,
                   slug: selectedVariant.slug || "",
                   priceAdjustment: selectedVariant.priceAdjustment ?? 0,
@@ -1104,7 +1606,7 @@ export default function AdminVariantsPage() {
 
                   setIsEditOpen(false);
                   setSelectedVariant(null);
-                  refetch();
+                  void syncAfterMutation();
                 }}
               />
             ) : editTab === "pricing" ? (
@@ -1118,7 +1620,7 @@ export default function AdminVariantsPage() {
                 variantUuid={selectedVariant.id}
                 variantName={selectedVariant.variantName}
                 onFinish={() => {
-                  refetch();
+                  void syncAfterMutation();
                 }}
               />
             )}
@@ -1134,27 +1636,7 @@ export default function AdminVariantsPage() {
       />
 
       {/* DELETE DIALOG */}
-      <ConfirmDialog
-        open={!!deleteTarget}
-        onClose={() => setDeleteTarget(null)}
-        onConfirm={async () => {
-          if (deleteTarget) {
-            try {
-              await deleteMutation.mutateAsync(deleteTarget);
-              toast.success("Item deleted", "The item was removed successfully.");
-              setDeleteTarget(null);
-              refetch();
-            } catch (err: any) {
-              toast.error("Failed to delete item", err?.message || "Please try again.");
-            }
-          }
-        }}
-        title="Delete Product Item"
-        description="Are you sure you want to delete this product Item? This action cannot be undone."
-        confirmText="Delete"
-        variant="destructive"
-        isLoading={deleteMutation.isPending}
-      />
+      <ConfirmDialog {...del.confirmProps} />
     </div>
   );
 }

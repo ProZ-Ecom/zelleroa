@@ -139,7 +139,7 @@ export default function PurchaseOrdersPage() {
                     setPage(1);
                   }}
                   options={[
-                    { value: "", label: "All statuses" },
+                    { value: "", label: "All status" },
                     ...purchaseStatusOptions,
                   ]}
                 />

@@ -154,6 +154,14 @@ export const customerOrdersListSchema = z
 export type CustomerOrdersListInput = z.infer<typeof customerOrdersListSchema>;
 
 
+export const ORDER_SOURCE_ENUM = [
+  "CUSTOMER_DIRECT",
+  "AGENT_PLACED_FOR_CUSTOMER",
+  "AGENT_OWN",
+  "POS",
+  "BULK_ORDER",
+] as const;
+
 export const adminOrdersListSchema = z
   .object({
     page: z.number().int().min(1, "page must be at least 1").default(1),
@@ -168,6 +176,7 @@ export const adminOrdersListSchema = z
     status: z.enum(ORDER_STATUS_ENUM).optional(),
     paymentStatus: z.enum(PAYMENT_STATUS_ENUM).optional(),
     channel: z.enum(["all", "online", "pos"]).default("online").optional(),
+    orderSource: z.enum(ORDER_SOURCE_ENUM).optional(),
     sortBy: z
       .enum([
         "orderNumber",

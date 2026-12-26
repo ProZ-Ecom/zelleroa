@@ -54,10 +54,6 @@ export interface FilterSidebarProps {
   stockStatus: "all" | "in_stock" | "out_of_stock";
   onStockStatusChange: (status: "all" | "in_stock" | "out_of_stock") => void;
 
-  // Dietary (Veg / Non-Veg / Vegan)
-  vegType: "all" | "veg" | "non_veg" | "vegan";
-  onVegTypeChange: (vegType: "all" | "veg" | "non_veg" | "vegan") => void;
-
   // Gender / Audience (Men / Women / Kids / Unisex)
   genderFilter?: "all" | "men" | "women" | "kids" | "unisex";
   onGenderFilterChange?: (gender: "all" | "men" | "women" | "kids" | "unisex") => void;
@@ -66,9 +62,6 @@ export interface FilterSidebarProps {
   facets?: {
     inStockCount?: number;
     outOfStockCount?: number;
-    vegCount?: number;
-    nonVegCount?: number;
-    veganCount?: number;
   };
 
   // Price Range Slider
@@ -116,8 +109,6 @@ export function FilterSidebar({
   onSortChange,
   stockStatus,
   onStockStatusChange,
-  vegType,
-  onVegTypeChange,
   genderFilter = "all",
   onGenderFilterChange,
   facets,
@@ -175,9 +166,6 @@ export function FilterSidebar({
   // Check if specific filter options are not available in current catalog/category
   const isInStockDisabled = facets ? (facets.inStockCount ?? 0) === 0 : false;
   const isOutOfStockDisabled = facets ? (facets.outOfStockCount ?? 0) === 0 : false;
-  const isVegDisabled = facets ? (facets.vegCount ?? 0) === 0 : false;
-  const isNonVegDisabled = facets ? (facets.nonVegCount ?? 0) === 0 : false;
-  const isVeganDisabled = facets ? (facets.veganCount ?? 0) === 0 : false;
 
   // Auto-reset if active filter becomes unavailable
   React.useEffect(() => {
@@ -191,24 +179,6 @@ export function FilterSidebar({
       onStockStatusChange("all");
     }
   }, [isInStockDisabled, stockStatus, onStockStatusChange]);
-
-  React.useEffect(() => {
-    if (isNonVegDisabled && vegType === "non_veg") {
-      onVegTypeChange("all");
-    }
-  }, [isNonVegDisabled, vegType, onVegTypeChange]);
-
-  React.useEffect(() => {
-    if (isVegDisabled && vegType === "veg") {
-      onVegTypeChange("all");
-    }
-  }, [isVegDisabled, vegType, onVegTypeChange]);
-
-  React.useEffect(() => {
-    if (isVeganDisabled && vegType === "vegan") {
-      onVegTypeChange("all");
-    }
-  }, [isVeganDisabled, vegType, onVegTypeChange]);
 
   // Auto-load products when a category is expanded
   React.useEffect(() => {

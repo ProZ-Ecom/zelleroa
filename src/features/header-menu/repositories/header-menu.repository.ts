@@ -81,6 +81,23 @@ export const headerMenuRepository = {
     });
   },
 
+  async findNonDeletedForDuplicateCheck(excludeInternalId?: bigint) {
+    return db.headerMenuItem.findMany({
+      where: {
+        deleted_at: null,
+        ...(excludeInternalId !== undefined ? { id: { not: excludeInternalId } } : {}),
+      },
+      select: {
+        id: true,
+        label: true,
+        link: true,
+        gender: true,
+        categories: { select: { categoryId: true } },
+        tags: { select: { tagId: true } },
+      },
+    });
+  },
+
   async create(
     data: Prisma.HeaderMenuItemUncheckedCreateInput,
     categoryIds: bigint[],

@@ -1,16 +1,21 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { variantKeys } from "@/lib/api/query-keys";
+import { variantKeys, styleKeys, productKeys } from "@/lib/api/query-keys";
 import {
   createAdminVariant,
   updateAdminVariant,
   deleteAdminVariant,
   bulkEditVariants,
+  importAdminVariantRow,
   generateAdminVariants,
   generateAdminVariantsFromStyle,
 } from "../api/get-variants";
-import type { BulkEditVariantsInput, GenerateVariantsRequest } from "../types";
+import type {
+  BulkEditVariantsInput,
+  GenerateVariantsRequest,
+  ImportVariantRowRequest,
+} from "../types";
 
 export function useCreateVariant() {
   const queryClient = useQueryClient();
@@ -109,6 +114,20 @@ export function useBulkEditVariants() {
     mutationFn: (data: BulkEditVariantsInput) => bulkEditVariants(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: variantKeys.all });
+    },
+  });
+}
+
+export function useImportVariantRow() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (data: ImportVariantRowRequest) => importAdminVariantRow(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: variantKeys.all });
+      queryClient.invalidateQueries({ queryKey: styleKeys.all });
+      queryClient.invalidateQueries({ queryKey: productKeys.all });
+      queryClient.invalidateQueries({ queryKey: ["customer", "catalog"] });
     },
   });
 }

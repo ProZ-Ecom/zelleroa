@@ -84,6 +84,9 @@ export async function getAdminOrders(
   if (params?.channel) {
     body.channel = params.channel;
   }
+  if (params?.orderSource) {
+    body.orderSource = params.orderSource;
+  }
   if (params?.sortBy) {
     body.sortBy = params.sortBy;
   }
@@ -132,6 +135,9 @@ export async function getAdminOrdersCount(
   if (params?.channel) {
     body.channel = params.channel;
   }
+  if (params?.orderSource) {
+    body.orderSource = params.orderSource;
+  }
 
   const response = await apiClient.post<AdminOrdersCountResponse>(
     "/api/admin/orders/count",
@@ -150,6 +156,7 @@ export async function getAdminOrdersCount(
       cancelled: 0,
       returned: 0,
       total: 0,
+      bulk_orders: 0,
     }
   );
 }

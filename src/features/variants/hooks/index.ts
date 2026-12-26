@@ -1,5 +1,6 @@
 export {
   useVariants,
+  useVariantsCount,
   useProductVariants,
   useVariant,
   useVariantImages,
@@ -17,6 +18,7 @@ export {
   useGenerateVariants,
   useGenerateVariantsFromStyle,
   useBulkEditVariants,
+  useImportVariantRow,
   useDeleteVariant,
   useCreateVariantImages,
   useUpdateVariantImage,

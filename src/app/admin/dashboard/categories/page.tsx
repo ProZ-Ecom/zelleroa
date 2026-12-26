@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState } from "react";
 import { FormModal } from "@/components/common/FormModal";
 import { ExportButton } from "@/components/common/export-button";
 import { exportDataToCsv } from "@/lib/export-csv";
@@ -9,10 +9,12 @@ import Image from "next/image";
 import { toast } from "@/components/ui/Toast";
 import {
   useCategories,
+  useCategoriesCount,
   useDeleteCategory,
   useCreateCategory,
   useUpdateCategory,
 } from "@/features/categories/hooks";
+import { createCategory } from "@/features/categories/api/get-categories";
 import { getImageUrl } from "@/lib/utils";
 import { AdminPageHeader, AdminContent } from "@/components/admin/AdminPageHeader";
 import { AdminTableSkeleton } from "@/components/admin/AdminTableSkeleton";
@@ -24,6 +26,8 @@ import { NoImagePlaceholder } from "@/components/common/NoImagePlaceholder";
 import { MissingImageBanner } from "@/components/common/MissingImageBanner";
 import { createAdminCategorySchema } from "@/features/categories/validations/admin-category.schema";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { BulkActionBar } from "@/components/admin/BulkActionBar";
+import { useCatalogDelete } from "@/features/catalog/hooks/use-catalog-delete";
 import { SearchInput } from "@/components/ui/search-input";
 import { DataTable } from "@/components/admin/data-table/DataTable";
 import { Upload, Plus, Pencil, Trash2 } from "lucide-react";
@@ -35,54 +39,52 @@ export default function AdminCategoriesPage() {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const [deleteId, setDeleteId] = useState<number | null>(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [onlyMissingImage, setOnlyMissingImage] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<CategoryListItem | null>(null);
 
-  const [levelFilter, setLevelFilter] = useState<"root" | "sub" | "all">("root");
+  const { data: counts, refetch: refetchCounts } = useCategoriesCount({
+    search: search || undefined,
+  });
+
+  const missingImageCount = counts?.withoutImage ?? 0;
+  const activeMissingImageFilter =
+    onlyMissingImage && (counts === undefined || missingImageCount > 0);
 
   const { data, isLoading, error, refetch } = useCategories({
-    pageSize: 500,
-    parentId: "all",
+    page,
+    pageSize,
     search: search || undefined,
+    ...(activeMissingImageFilter ? { missingImage: true } : {}),
   });
 
   const createMutation = useCreateCategory();
   const updateMutation = useUpdateCategory();
-  const deleteMutation = useDeleteCategory();
 
-  const allCategories = data?.success && data.data ? data.data : [];
+  const categories = data?.success && data.data ? data.data : [];
+  const totalItems = data?.meta?.total ?? categories.length;
 
-  const rootCategories = useMemo(
-    () => allCategories.filter((c) => !c.parentId).sort((a, b) => a.sortOrder - b.sortOrder),
-    [allCategories]
-  );
-
-  const subCategories = useMemo(
-      () => allCategories.filter((c) => !!c.parentId).sort((a, b) => a.sortOrder - b.sortOrder),
-      [allCategories]
-    );
-
-  const visibleCategories = useMemo(() => {
-      let list = allCategories;
-      if (levelFilter === "root") {
-        list = rootCategories;
-      } else if (levelFilter === "sub") {
-        list = subCategories;
+  const del = useCatalogDelete({
+    endpoint: "/api/admin/categories/bulk-delete",
+    itemLabel: "Category",
+    pluralLabel: "Categories",
+    impactInfo: "If deleted, all related products, styles, and variants will also be deleted.",
+    onDeleted: async (deletedCount) => {
+      if (categories.length <= deletedCount && page > 1) {
+        setPage(page - 1);
       }
-      if (onlyMissingImage) {
-        list = list.filter((c) => !c.icon);
+      refetch();
+      const countsRes = await refetchCounts();
+      if (onlyMissingImage && (countsRes.data?.withoutImage ?? 0) === 0) {
+        setOnlyMissingImage(false);
+        setPage(1);
       }
-      return list;
-    }, [allCategories, rootCategories, subCategories, levelFilter, onlyMissingImage]);
-
-  const missingImageCount = useMemo(
-    () => visibleCategories.filter((c) => !c.icon).length,
-    [visibleCategories]
-  );
+    },
+  });
+  const totalPages =
+    data?.meta?.totalPages ?? Math.max(1, Math.ceil(totalItems / pageSize));
 
   const columns: ColumnDef<CategoryListItem, unknown>[] = [
     {
@@ -119,23 +121,23 @@ export default function AdminCategoriesPage() {
         </span>
       ),
     },
-    {
-      id: "type",
-      header: "Category Type",
-      cell: ({ row }) => {
-        const isRoot = !row.original.parentId;
-        const parentName = row.original.parentName;
-        return isRoot ? (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 ring-1 ring-inset ring-blue-600/20">
-            Main Department
-          </span>
-        ) : (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 ring-1 ring-inset ring-amber-600/20">
-            {parentName ? `Sub: ${parentName}` : "Subcategory"}
-          </span>
-        );
-      },
-    },
+    // {
+    //   id: "type",
+    //   header: "Category Type",
+    //   cell: ({ row }) => {
+    //     const isRoot = !row.original.parentId;
+    //     const parentName = row.original.parentName;
+    //     return isRoot ? (
+    //       <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 ring-1 ring-inset ring-blue-600/20">
+    //         Main Department
+    //       </span>
+    //     ) : (
+    //       <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 ring-1 ring-inset ring-amber-600/20">
+    //         {parentName ? `Sub: ${parentName}` : "Subcategory"}
+    //       </span>
+    //     );
+    //   },
+    // },
     {
       accessorKey: "sortOrder",
       header: "Sort Order",
@@ -167,7 +169,7 @@ export default function AdminCategoriesPage() {
             size="icon"
             aria-label="Delete category"
             className="rounded-xl hover:bg-red-50"
-            onClick={() => setDeleteId(row.original.id)}
+            onClick={() => del.openSingleDelete(String(row.original.id), row.original.name)}
           >
             <Trash2 className="h-4 w-4 text-[var(--color-error-600)]" />
           </Button>
@@ -237,7 +239,7 @@ export default function AdminCategoriesPage() {
       />
       <AdminContent className="flex-1 min-h-0">
         <div className="flex h-full flex-col bg-[var(--color-background)] py-1 rounded-2xl">
-          <div className="flex-shrink-0 mt-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <div className="flex-shrink-0 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
             <SearchInput
               placeholder="Search categories..."
               defaultValue={search}
@@ -273,7 +275,7 @@ export default function AdminCategoriesPage() {
           <MissingImageBanner
             count={missingImageCount}
             noun="categories"
-            showingOnly={onlyMissingImage}
+            showingOnly={activeMissingImageFilter}
             onShowOnly={() => {
               setOnlyMissingImage(true);
               setPage(1);
@@ -284,48 +286,25 @@ export default function AdminCategoriesPage() {
             }}
           />
 
-          <div className="mt-6 flex-1 min-h-0 flex flex-col">
-            {subCategories.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2 mb-4">
-                <button
-                  type="button"
-                  onClick={() => { setLevelFilter("root"); setPage(1); }}
-                  className={`px-3.5 py-1.5 text-xs font-semibold rounded-xl transition-all cursor-pointer ${levelFilter === "root"
-                      ? "bg-stone-900 text-[#D4AF37] shadow-sm"
-                      : "bg-white text-stone-600 hover:bg-stone-100 border border-stone-200"
-                    }`}
-                >
-                  Main Departments ({rootCategories.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setLevelFilter("sub"); setPage(1); }}
-                  className={`px-3.5 py-1.5 text-xs font-semibold rounded-xl transition-all cursor-pointer ${levelFilter === "sub"
-                      ? "bg-stone-900 text-[#D4AF37] shadow-sm"
-                      : "bg-white text-stone-600 hover:bg-stone-100 border border-stone-200"
-                    }`}
-                >
-                  Subcategories ({subCategories.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setLevelFilter("all"); setPage(1); }}
-                  className={`px-3.5 py-1.5 text-xs font-semibold rounded-xl transition-all cursor-pointer ${levelFilter === "all"
-                      ? "bg-stone-900 text-[#D4AF37] shadow-sm"
-                      : "bg-white text-stone-600 hover:bg-stone-100 border border-stone-200"
-                    }`}
-                >
-                  All Categories ({allCategories.length})
-                </button>
-              </div>
-            )}
-
+          <div className="mt-6 flex-1 min-h-0 flex flex-col gap-3">
+            <BulkActionBar
+              selectedCount={del.selectedIds.length}
+              onClear={del.clearSelection}
+              onDelete={del.openBulkDelete}
+              isDeleting={del.isDeleting}
+            />
             <DataTable
               columns={columns}
-              data={visibleCategories}
+              data={categories}
+              selectable
+              getRowId={(r) => String(r.id)}
+              selectedIds={del.selectedIds}
+              onSelectedIdsChange={del.setSelectedIds}
               pageSize={pageSize}
               pageSizeOptions={[10, 20, 30, 50]}
-              page={page}
+              page={data?.meta?.page ?? page}
+              totalPages={totalPages}
+              totalItems={totalItems}
               onPageChange={setPage}
               onPageSizeChange={(newSize) => {
                 setPageSize(newSize);
@@ -339,27 +318,7 @@ export default function AdminCategoriesPage() {
         </div>
       </AdminContent>
 
-      <ConfirmDialog
-        open={!!deleteId}
-        onClose={() => setDeleteId(null)}
-        onConfirm={async () => {
-          if (deleteId) {
-            try {
-              await deleteMutation.mutateAsync(deleteId);
-              toast.success("Category deleted", "The category was removed successfully.");
-              setDeleteId(null);
-              refetch();
-            } catch (err: any) {
-              toast.error("Failed to delete category", err?.message || "Please try again.");
-            }
-          }
-        }}
-        title="Delete Category"
-        description="Are you sure you want to delete this category? This action cannot be undone."
-        confirmText="Delete"
-        variant="destructive"
-        isLoading={deleteMutation.isPending}
-      />
+      <ConfirmDialog {...del.confirmProps} />
       <ExcelImportDialog
         open={isImportOpen}
         onClose={() => setIsImportOpen(false)}
@@ -380,8 +339,11 @@ export default function AdminCategoriesPage() {
           parentId: null,
         })}
         schema={createAdminCategorySchema}
-        createRow={(payload) => createMutation.mutateAsync(payload)}
-        onImported={() => refetch()}
+        createRow={(payload) => createCategory(payload)}
+        onImported={() => {
+          refetch();
+          refetchCounts();
+        }}
       />
 
 
@@ -409,6 +371,7 @@ export default function AdminCategoriesPage() {
               toast.success("Category created", `"${data.name}" was added successfully.`);
               setIsCreateOpen(false);
               refetch();
+              refetchCounts();
             } catch (err: any) {
               toast.error("Failed to create category", err?.message || "Please try again.");
             }
@@ -456,7 +419,15 @@ export default function AdminCategoriesPage() {
                 toast.success("Category updated", `"${data.name}" was saved successfully.`);
                 setIsEditOpen(false);
                 setSelectedCategory(null);
+                if (activeMissingImageFilter && data.image && categories.length === 1 && page > 1) {
+                  setPage(page - 1);
+                }
                 refetch();
+                const countsRes = await refetchCounts();
+                if (onlyMissingImage && (countsRes.data?.withoutImage ?? 0) === 0) {
+                  setOnlyMissingImage(false);
+                  setPage(1);
+                }
               } catch (err: any) {
                 toast.error("Failed to update category", err?.message || "Please try again.");
               }

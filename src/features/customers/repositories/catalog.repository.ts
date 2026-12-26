@@ -266,11 +266,6 @@ function toStyleDto(
     slug: string;
     short_description: string | null;
     description: string | null;
-    ingredients: string | null;
-    is_ready_to_mix: boolean;
-    cooking_recipe: string | null;
-    shelf_life: string | null;
-    veg_type: string;
     is_default: boolean;
     images?: Array<{ uuid: string | null; image_url: string; sort_order: number; is_primary: boolean }> | null;
     variants: Array<Parameters<typeof toVariantListItemDto>[0]>;
@@ -294,11 +289,6 @@ function toStyleDto(
     slug: style.slug,
     shortDescription: style.short_description,
     description: style.description,
-    ingredients: style.ingredients,
-    isReadyToMix: Boolean(style.is_ready_to_mix),
-    cookingRecipe: style.cooking_recipe,
-    shelfLife: style.shelf_life,
-    vegType: (style.veg_type as CustomerProductStyleDto["vegType"]) || "na",
     isDefault: Boolean(style.is_default),
     images,
     variants: style.variants.map((v) => toVariantListItemDto(v, styleUuid, style.name)),
@@ -520,10 +510,12 @@ export const catalogRepository = {
       ];
     }
 
-    const orderBy: Prisma.ProductCategoryOrderByWithRelationInput =
-      params.sortBy === "createdAt"
-        ? { createdAt: params.sortOrder ?? "asc" }
-        : { name: params.sortOrder ?? "asc" };
+    const orderBy: Prisma.ProductCategoryOrderByWithRelationInput[] =
+      params.sortBy === "sortOrder"
+        ? [{ sortOrder: params.sortOrder ?? "asc" }, { createdAt: "desc" }, { id: "desc" }]
+        : params.sortBy === "createdAt"
+          ? [{ createdAt: params.sortOrder ?? "asc" }, { id: params.sortOrder ?? "asc" }]
+          : [{ name: params.sortOrder ?? "asc" }];
 
     const [categories, total] = await Promise.all([
       db.productCategory.findMany({
@@ -643,7 +635,7 @@ export const catalogRepository = {
     const minProductP = params.minPrice ? Math.max(params.minPrice, 0.01) : 0.01;
     const maxProductP = params.maxPrice ?? Number.MAX_SAFE_INTEGER;
 
-    // Variant-level filters (inStock, price range) - vegType lives on the Style.
+    // Variant-level filters (inStock, price range).
     const variantWhere: Prisma.ProductVariantWhereInput = {
       isActive: true,
       deleted_at: null,
@@ -659,14 +651,6 @@ export const catalogRepository = {
 
     if (params.inStock !== undefined) {
       variantWhere.out_of_stock = !params.inStock;
-    }
-
-    if (params.vegType) {
-      const mappedVegType =
-        params.vegType === "non_veg" || params.vegType === "nonveg"
-          ? ("nonveg" as const)
-          : (params.vegType as "veg" | "vegan" | "na");
-      variantWhere.style = { veg_type: mappedVegType };
     }
 
     where.styles = { some: { deleted_at: null, variants: { some: variantWhere } } };
@@ -1171,11 +1155,6 @@ export const catalogRepository = {
 
     return {
       ...toStyleViewDto(style, styleImages),
-      ingredients: style.ingredients,
-      isReadyToMix: Boolean(style.is_ready_to_mix),
-      cookingRecipe: style.cooking_recipe,
-      shelfLife: style.shelf_life,
-      vegType: (style.veg_type as CustomerStyleDetailDto["vegType"]) || "na",
       product: {
         id: style.product.uuid || String(style.product.id),
         name: style.product.name,
@@ -1550,37 +1529,12 @@ export const catalogRepository = {
       Object.assign(where, priceCondition);
     }
 
-    // Base facet where: before inStock and vegType filters are applied
+    // Base facet where: before inStock filter is applied
     const baseFacetWhere: Prisma.ProductVariantWhereInput = { ...where };
 
     // In Stock / Out of Stock filter
     if (params.inStock !== undefined) {
       where.out_of_stock = !params.inStock;
-    }
-
-    // Dietary (veg / non_veg / vegan) filter - lives on Style now
-    const withStyleVegType = (
-      vegTypeWhere: Prisma.StyleWhereInput["veg_type"]
-    ): Prisma.ProductVariantWhereInput => ({
-      ...baseFacetWhere,
-      style: {
-        ...(baseFacetWhere.style as Prisma.StyleWhereInput),
-        veg_type: vegTypeWhere,
-      },
-    });
-
-    if (params.vegType) {
-      let vegTypeWhere: Prisma.StyleWhereInput["veg_type"];
-      if (params.vegType === "non_veg" || params.vegType === "nonveg") {
-        vegTypeWhere = "nonveg";
-      } else if (params.vegType === "vegan") {
-        vegTypeWhere = "vegan";
-      } else if (params.vegType === "veg") {
-        vegTypeWhere = { in: ["veg", "na"] };
-      } else {
-        vegTypeWhere = params.vegType as "veg" | "vegan" | "na";
-      }
-      where.style = { ...styleWhere(), veg_type: vegTypeWhere };
     }
 
     // Sorting
@@ -1600,9 +1554,6 @@ export const catalogRepository = {
       total,
       inStockCount,
       outOfStockCount,
-      vegCount,
-      nonVegCount,
-      veganCount,
     ] = await Promise.all([
       db.productVariant.findMany({
         where,
@@ -1621,9 +1572,6 @@ export const catalogRepository = {
       db.productVariant.count({ where }),
       db.productVariant.count({ where: { ...baseFacetWhere, out_of_stock: false } }),
       db.productVariant.count({ where: { ...baseFacetWhere, out_of_stock: true } }),
-      db.productVariant.count({ where: withStyleVegType({ in: ["veg", "na"] }) }),
-      db.productVariant.count({ where: withStyleVegType("nonveg") }),
-      db.productVariant.count({ where: withStyleVegType("vegan") }),
     ]);
 
     let data: CustomerVariantListItemDto[] = variants.map((v) =>
@@ -1651,9 +1599,6 @@ export const catalogRepository = {
         facets: {
           inStockCount,
           outOfStockCount,
-          vegCount,
-          nonVegCount,
-          veganCount,
         },
       },
     };
@@ -1892,7 +1837,7 @@ export const catalogRepository = {
             product_units: {
               select: { id: true, uuid: true, name: true, code: true, type: true },
             },
-            inventories: { select: { quantity_available: true, quantity_reserved: true } },
+            inventories: { select: { quantity_available: true } },
           },
         },
       },
@@ -1936,11 +1881,11 @@ export const catalogRepository = {
       const sellingPrice = computeSellingPrice(basePrice);
 
       // Stock is tracked per unit price row (inventories key off them), so a
-      // variant is available when any of its pack sizes has unreserved stock.
+      // variant is available when any of its pack sizes has stock.
       const stockQuantity = variant.variant_unit_prices.reduce((sum, up) => {
         const inventory = up.inventories;
         if (!inventory) return sum;
-        return sum + Math.max(inventory.quantity_available - inventory.quantity_reserved, 0);
+        return sum + Math.max(inventory.quantity_available, 0);
       }, 0);
 
       const categoryRow = product.categoryId

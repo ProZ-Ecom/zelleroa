@@ -10,12 +10,12 @@ export default function NewPurchaseOrderPage() {
   const { create } = usePurchaseMutations();
 
   return (
-    <div className="flex flex-1 min-h-0 flex-col overflow-auto">
+    <div className="flex flex-1 min-h-0 flex-col">
       <AdminPageHeader
         title="New Purchase Order"
         description="Saved as a draft. Submit it for approval from the order page."
       />
-      <div className="mt-6 max-w-5xl rounded-2xl bg-white p-6">
+      <div className="mt-6 rounded-2xl bg-white p-6">
         <PurchaseOrderForm
           submitLabel="Save Draft"
           isLoading={create.isPending}

@@ -318,7 +318,7 @@ export default function AdminContactsPage() {
                   setPage(1);
                 }}
                 options={[
-                  { value: "all", label: "All Statuses" },
+                  { value: "all", label: "All Status" },
                   { value: "new", label: "New Messages" },
                   { value: "read", label: "Read Messages" },
                   { value: "replied", label: "Replied Messages" },

@@ -215,7 +215,7 @@ export const wishlistService = {
 
     const inv = unitPrice.inventories;
     const available = inv
-      ? Math.max(0, (inv.quantity_available ?? 0) - (inv.quantity_reserved ?? 0))
+      ? Math.max(0, inv.quantity_available ?? 0)
       : 0;
 
     if (variant.out_of_stock || (style && style.out_of_stock) || available <= 0) {

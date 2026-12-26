@@ -100,7 +100,7 @@ export const eligibilityService = {
             uuid: true,
             variant_id: true,
             attribute_value: { select: { value: true } },
-            inventories: { select: { quantity_available: true, quantity_reserved: true } },
+            inventories: { select: { quantity_available: true } },
           },
         })
       : [];
@@ -110,10 +110,7 @@ export const eligibilityService = {
       const sizes = sizeRows
         .filter((r) => r.variant_id === oi.variantId)
         .map((r) => {
-          const available = Math.max(
-            0,
-            (r.inventories?.quantity_available ?? 0) - (r.inventories?.quantity_reserved ?? 0)
-          );
+          const available = Math.max(0, r.inventories?.quantity_available ?? 0);
           const isCurrent = r.id === oi.variantUnitPriceId;
           return {
             id: r.uuid,

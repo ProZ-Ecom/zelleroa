@@ -11,6 +11,7 @@ interface ConfirmDialogProps {
   onConfirm: () => any;
   title?: string;
   description?: string;
+  details?: React.ReactNode;
   confirmText?: string;
   cancelText?: string;
   variant?: "default" | "destructive";
@@ -25,6 +26,7 @@ function ConfirmDialog({
   onConfirm,
   title = "Are you sure?",
   description = "This action cannot be undone.",
+  details,
   confirmText = "Confirm",
   cancelText = "Cancel",
   variant = "destructive",
@@ -52,7 +54,8 @@ function ConfirmDialog({
           ))}
         </div>
         <h3 className="text-lg font-bold text-neutral-900 mb-2 tracking-tight">{title}</h3>
-        <p className="text-sm text-neutral-500 mb-6 max-w-sm leading-relaxed">{description}</p>
+        <p className="text-sm text-neutral-500 mb-4 max-w-sm leading-relaxed">{description}</p>
+        {details && <div className="w-full mb-5 text-left">{details}</div>}
         <div className="flex gap-3 w-full">
           <Button
             variant="outline"

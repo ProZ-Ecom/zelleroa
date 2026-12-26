@@ -18,16 +18,14 @@ function mapToInventoryListItem(
   const prod = v?.item?.style?.product;
   const unit = item.variant_unit_price?.product_units;
   const available = Number(item.quantity_available ?? 0);
-  const reserved = Number(item.quantity_reserved ?? 0);
 
   return {
     id: Number(item.id),
     productId: prod?.id ? Number(prod.id) : 0,
     variantId: v?.id ? Number(v.id) : null,
     quantity: available,
-    reservedQuantity: reserved,
     reorderLevel: Number(item.reorderLevel ?? 0),
-    availableQuantity: available - reserved,
+    availableQuantity: available,
     productName: prod?.name ?? "Unknown Product",
     productSlug: prod?.slug ?? "",
     variantName: v?.variant_name ?? undefined,

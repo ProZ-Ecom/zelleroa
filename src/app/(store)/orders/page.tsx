@@ -19,6 +19,7 @@ import { OrderCard } from "@/features/orders/components/OrderCard";
 import { useCustomerOrders } from "@/features/customers/hooks/use-customer-orders";
 import { CustomDropdown, type DropdownOption } from "@/features/customers/components/account/CustomDropdown";
 import { SearchInput } from "@/components/common/search-input";
+import { ORDER_CARE_EMAIL, buildOrderCareMailto } from "@/constants/storefront";
 
 const STATUS_FILTER_OPTIONS: DropdownOption[] = [
   { value: "all", label: "All Orders" },
@@ -177,6 +178,16 @@ function OrdersContent() {
           </h1>
           <p className="mt-1 text-xs sm:text-sm text-theme-text-subtle">
             Track and manage your Zellora fashion and dress orders.
+          </p>
+          <p className="mt-1 text-xs text-theme-text-muted">
+            For order-related queries, email{" "}
+            <a
+              href={buildOrderCareMailto()}
+              className="font-semibold text-theme-primary hover:underline"
+            >
+              {ORDER_CARE_EMAIL}
+            </a>{" "}
+            with your Order ID.
           </p>
         </div>
 

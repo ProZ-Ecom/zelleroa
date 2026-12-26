@@ -1,15 +1,24 @@
 import { z } from "zod";
-import { vegTypeEnum } from "@/features/products/validations/admin-product.schema";
 
-export { vegTypeEnum };
+const requiredBrandUuid = z.preprocess(
+  (val) => (typeof val === "string" ? val.trim() : val),
+  z
+    .string({ message: "Brand is required" })
+    .min(1, "Brand is required")
+    .uuid("Invalid Brand UUID format")
+);
 
-// Every Item belongs to exactly one Brand (multi-brand store). Only the Brand's
-// public UUID is sent; the service resolves it to the internal id.
-const brandUuid = z
-  .string({ message: "Brand is required" })
-  .trim()
-  .min(1, "Brand is required")
-  .uuid("Invalid Brand UUID format");
+const optionalBrandUuid = z.preprocess(
+  (val) => {
+    if (val === null || val === undefined) return undefined;
+    if (typeof val === "string") {
+      const trimmed = val.trim();
+      return trimmed === "" ? undefined : trimmed;
+    }
+    return val;
+  },
+  z.string().uuid("Invalid Brand UUID format").optional()
+);
 
 // YYYY-MM-DD; the New Arrival badge stops after this day. Empty/null = no expiry.
 const newArrivalUntil = z
@@ -22,10 +31,7 @@ const newArrivalUntil = z
 
 export const createAdminStyleSchema = z
   .object({
-    // Optional: a Style's brand only overrides the Product's. Left out, the
-    // service copies the Product's brand, so a brand is answered once - on the
-    // Product - instead of being asked again at every level.
-    brandId: brandUuid.optional(),
+    brandId: requiredBrandUuid,
     name: z
       .string({ message: "Style name is required" })
       .trim()
@@ -44,16 +50,6 @@ export const createAdminStyleSchema = z
       .optional()
       .nullable(),
     description: z.string().trim().optional().nullable(),
-    ingredients: z.string().trim().optional().nullable(),
-    isReadyToMix: z.boolean().optional().default(false),
-    cookingRecipe: z.string().trim().optional().nullable(),
-    shelfLife: z
-      .string()
-      .trim()
-      .max(100, "Shelf life cannot exceed 100 characters")
-      .optional()
-      .nullable(),
-    vegType: vegTypeEnum.optional(),
     basePrice: z.coerce.number().min(0, "Base price cannot be negative").optional().default(0),
     isFeatured: z.boolean().optional().default(false),
     isNewArrival: z.boolean().optional().default(false),
@@ -68,9 +64,8 @@ export type CreateAdminStyleInput = z.infer<typeof createAdminStyleSchema>;
 
 export const updateAdminStyleSchema = z
   .object({
-    // Optional so partial updates still work, but never nullable - an Item
-    // can switch brands, not lose its brand.
-    brandId: brandUuid.optional(),
+    // Optional so partial updates still work without blocking Styles that have no brand.
+    brandId: optionalBrandUuid,
     name: z
       .string()
       .trim()
@@ -91,16 +86,6 @@ export const updateAdminStyleSchema = z
       .optional()
       .nullable(),
     description: z.string().trim().optional().nullable(),
-    ingredients: z.string().trim().optional().nullable(),
-    isReadyToMix: z.boolean().optional(),
-    cookingRecipe: z.string().trim().optional().nullable(),
-    shelfLife: z
-      .string()
-      .trim()
-      .max(100, "Shelf life cannot exceed 100 characters")
-      .optional()
-      .nullable(),
-    vegType: vegTypeEnum.optional(),
     basePrice: z.coerce.number().min(0, "Base price cannot be negative").optional(),
     isFeatured: z.boolean().optional(),
     isNewArrival: z.boolean().optional(),

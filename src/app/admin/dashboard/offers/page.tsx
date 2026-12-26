@@ -536,13 +536,13 @@ export default function AdminOffersPage() {
               <Select
                 value={filters.status}
                 options={[
-                  { value: "", label: "All statuses" },
+                  { value: "", label: "All status" },
                   { value: "active", label: "Active" },
                   { value: "scheduled", label: "Scheduled" },
                   { value: "expired", label: "Expired" },
                   { value: "inactive", label: "Inactive" },
                 ]}
-                placeholder="All statuses"
+                placeholder="All status"
                 className="h-11 rounded-xl"
                 onValueChange={(value) =>
                   setFilter("status", value as "" | OfferStatusFilter)

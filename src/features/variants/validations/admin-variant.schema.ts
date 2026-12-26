@@ -1,7 +1,4 @@
 import { z } from "zod";
-import { vegTypeEnum } from "@/features/products/validations/admin-product.schema";
-
-export { vegTypeEnum };
 
 export const createAdminVariantSchema = z
   .object({
@@ -231,7 +228,7 @@ export const adminVariantListSchema = z
       .default([]),
     isActive: z.boolean().optional(),
     outOfStock: z.boolean().optional(),
-    vegType: z.enum(["veg", "nonveg", "vegan", "na"]).optional(),
+    missingImage: z.boolean().optional(),
     minPrice: z
       .number()
       .min(0, "minPrice must be greater than or equal to 0")
@@ -311,3 +308,65 @@ export const variantPriceHistoryQuerySchema = z
 export type VariantPriceHistoryQueryInput = z.infer<
   typeof variantPriceHistoryQuerySchema
 >;
+
+export const importOtherAttributeTokenSchema = z
+  .object({
+    attributeName: z.string().trim().min(1).optional(),
+    valueName: z.string().trim().min(1, "Attribute value cannot be empty"),
+  })
+  .strict();
+
+export const importAttributeValueSelectionSchema = z
+  .object({
+    attributeId: z.string().trim().uuid("Invalid attribute UUID format"),
+    valueName: z.string().trim().min(1, "Attribute value cannot be empty"),
+  })
+  .strict();
+
+export const importVariantRowSchema = z
+  .object({
+    styleUuid: z
+      .string({ message: "Style is required" })
+      .trim()
+      .uuid("Invalid Style UUID format"),
+    attributes: z.array(importAttributeValueSelectionSchema).optional().default([]),
+    colors: z.array(z.string().trim().min(1)).optional().default([]),
+    sizes: z.array(z.string().trim().min(1)).optional().default([]),
+    otherAttributes: z.array(importOtherAttributeTokenSchema).optional().default([]),
+    slug: z
+      .string({ message: "Item Code is required" })
+      .trim()
+      .min(1, "Item Code is required")
+      .max(255, "Item Code cannot exceed 255 characters"),
+    isFeatured: z.boolean().optional().default(false),
+    sku: z
+      .string({ message: "SKU is required" })
+      .trim()
+      .min(1, "SKU is required")
+      .max(100, "SKU cannot exceed 100 characters"),
+    unitId: z
+      .string()
+      .trim()
+      .uuid("Invalid Unit UUID format")
+      .optional(),
+    unitValue: z.coerce
+      .number({ message: "Pack value must be a number" })
+      .gt(0, "Pack value must be greater than 0")
+      .optional()
+      .default(1),
+    defaultPrice: z.coerce
+      .number({ message: "Price must be a valid number" })
+      .min(0, "Price cannot be negative")
+      .optional(),
+    initialStock: z.coerce
+      .number({ message: "Stock must be a whole number" })
+      .int("Stock must be a whole number")
+      .min(0, "Stock cannot be negative")
+      .optional()
+      .default(0),
+    activate: z.boolean().optional().default(true),
+  })
+  .strict();
+
+export type ImportVariantRowInput = z.infer<typeof importVariantRowSchema>;
+export type ImportVariantRowRequest = z.input<typeof importVariantRowSchema>;

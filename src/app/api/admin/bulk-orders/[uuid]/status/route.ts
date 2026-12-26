@@ -36,7 +36,7 @@ export const PUT = createApiHandler(
   },
   {
     requireAuth: true,
-    requiredRole: ["ADMIN"],
+    requiredRole: ["ADMIN", "STAFF"],
     bodySchema: updateBulkOrderStatusSchema,
   }
 );
