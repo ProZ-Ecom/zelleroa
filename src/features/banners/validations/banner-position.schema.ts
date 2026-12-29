@@ -8,10 +8,10 @@ export const createBannerPositionSchema = z
       .min(1, "Name is required")
       .max(100, "Name cannot exceed 100 characters"),
     slug: z
-      .string({ message: "Slug is required" })
+      .string({ message: "Banner position code is required" })
       .trim()
-      .min(1, "Slug is required")
-      .max(120, "Slug cannot exceed 120 characters"),
+      .min(1, "Banner position code is required")
+      .max(120, "Banner position code cannot exceed 120 characters"),
     page: z
       .string()
       .trim()
@@ -37,8 +37,8 @@ export const updateBannerPositionSchema = z
     slug: z
       .string()
       .trim()
-      .min(1, "Slug cannot be empty")
-      .max(120, "Slug cannot exceed 120 characters")
+      .min(1, "Banner position code cannot be empty")
+      .max(120, "Banner position code cannot exceed 120 characters")
       .optional(),
     page: z
       .string()

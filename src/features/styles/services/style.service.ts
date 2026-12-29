@@ -130,7 +130,7 @@ export const styleService = {
     const styleSlug = slugify(data.slug).substring(0, 220);
     const existingSlug = await styleRepository.findBySlug(styleSlug);
     if (existingSlug) {
-      throw ApiError.conflict(`An active style with slug '${data.slug}' already exists`);
+      throw ApiError.conflict(`An active style with code '${data.slug}' already exists`);
     }
 
     const brandId = await resolveActiveBrandId(data.brandId);
@@ -239,7 +239,7 @@ export const styleService = {
       const normalizedSlug = slugify(data.slug).substring(0, 220);
       const slugConflict = await styleRepository.findBySlug(normalizedSlug, styleUuid);
       if (slugConflict) {
-        throw ApiError.conflict(`A style with slug '${data.slug}' already exists`);
+        throw ApiError.conflict(`A style with code '${data.slug}' already exists`);
       }
       updateData.slug = normalizedSlug;
     }

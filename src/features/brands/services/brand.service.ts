@@ -65,7 +65,7 @@ export const brandService = {
 
     const existingSlug = await brandRepository.findBySlug(slug);
     if (existingSlug) {
-      throw ApiError.conflict("A brand with this slug already exists");
+      throw ApiError.conflict("A brand with this code already exists");
     }
 
     return brandRepository.create({
@@ -89,7 +89,7 @@ export const brandService = {
     if (slug !== existing.slug) {
       const slugExists = await brandRepository.findBySlug(slug);
       if (slugExists) {
-        throw ApiError.conflict("A brand with this slug already exists");
+        throw ApiError.conflict("A brand with this code already exists");
       }
     }
 
@@ -121,7 +121,7 @@ export const brandService = {
     // 1. Check duplicate slug
     const existingSlug = await brandRepository.findBySlug(data.slug);
     if (existingSlug) {
-      throw ApiError.conflict(`A brand with slug '${data.slug}' already exists`);
+      throw ApiError.conflict(`A brand with code '${data.slug}' already exists`);
     }
 
     // 2. Check duplicate name
@@ -181,7 +181,7 @@ export const brandService = {
     if (data.slug !== undefined && data.slug !== existing.slug) {
       const slugConflict = await brandRepository.findBySlug(data.slug, uuid);
       if (slugConflict) {
-        throw ApiError.conflict(`A brand with slug '${data.slug}' already exists`);
+        throw ApiError.conflict(`A brand with code '${data.slug}' already exists`);
       }
       updateData.slug = data.slug;
     }

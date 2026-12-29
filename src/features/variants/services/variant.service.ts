@@ -349,7 +349,7 @@ export const variantService = {
     const variantSlug = slugify(data.slug).substring(0, 250);
     const existingSlug = await variantRepository.findBySlug(variantSlug);
     if (existingSlug) {
-      throw ApiError.conflict(`An active variant with slug '${data.slug}' already exists`);
+      throw ApiError.conflict(`An active variant with code '${data.slug}' already exists`);
     }
 
     // 2b. Reject a duplicate attribute combination before writing anything.
@@ -490,7 +490,7 @@ export const variantService = {
       const normalizedSlug = slugify(data.slug).substring(0, 250);
       const slugConflict = await variantRepository.findBySlug(normalizedSlug, variantUuid);
       if (slugConflict) {
-        throw ApiError.conflict(`A variant with slug '${data.slug}' already exists`);
+        throw ApiError.conflict(`A variant with code '${data.slug}' already exists`);
       }
       updateData.slug = normalizedSlug;
     }
@@ -561,7 +561,7 @@ export const variantService = {
       const normalizedSlug = slugify(data.slug).substring(0, 250);
       const slugConflict = await variantRepository.findBySlug(normalizedSlug, variantUuid);
       if (slugConflict) {
-        throw ApiError.conflict(`A variant with slug '${data.slug}' already exists`);
+        throw ApiError.conflict(`A variant with code '${data.slug}' already exists`);
       }
       updateData.slug = normalizedSlug;
     }

@@ -164,7 +164,7 @@ export function flattenTree(nodes: CategoryTreeNode[]): CategoryTreeNode[] {
     async createCategory(data: CreateCategoryInput) {
       const existingSlug = await categoryRepository.findBySlug(data.slug);
       if (existingSlug) {
-        throw ApiError.conflict("A category with this slug already exists");
+        throw ApiError.conflict("A category with this code already exists");
       }
       // if (data.parentId) {
       //   const parent = await categoryRepository.findById(data.parentId);
@@ -193,7 +193,7 @@ export function flattenTree(nodes: CategoryTreeNode[]): CategoryTreeNode[] {
       if (data.slug && data.slug !== existing.slug) {
         const slugExists = await categoryRepository.findBySlug(data.slug);
         if (slugExists) {
-          throw ApiError.conflict("A category with this slug already exists");
+          throw ApiError.conflict("A category with this code already exists");
         }
       }
 
@@ -227,7 +227,7 @@ export function flattenTree(nodes: CategoryTreeNode[]): CategoryTreeNode[] {
       // 1. Check duplicate slug
       const existingSlug = await categoryRepository.findBySlug(data.slug);
       if (existingSlug) {
-        throw ApiError.conflict(`A category with slug '${data.slug}' already exists`);
+        throw ApiError.conflict(`A category with code '${data.slug}' already exists`);
       }
 
       // 2. Check duplicate name
@@ -322,7 +322,7 @@ export function flattenTree(nodes: CategoryTreeNode[]): CategoryTreeNode[] {
       if (data.slug !== undefined && data.slug !== existing.slug) {
         const slugConflict = await categoryRepository.findBySlug(data.slug, uuid);
         if (slugConflict) {
-          throw ApiError.conflict(`A category with slug '${data.slug}' already exists`);
+          throw ApiError.conflict(`A category with code '${data.slug}' already exists`);
         }
         updateData.slug = data.slug;
       }
