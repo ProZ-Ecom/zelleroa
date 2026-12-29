@@ -250,6 +250,23 @@ export default function AdminCategoriesPage() {
               className="w-full max-w-md"
             />
             <div className="flex items-center gap-2">
+              <ExportButton
+                onClick={() =>
+                  exportDataToCsv(
+                    categories,
+                    "categories",
+                    [
+                      { header: "Category Name", accessor: (category) => category.name },
+                      { header: "Category Code", accessor: (category) => category.slug },
+                      { header: "Description", accessor: (category) => category.description || "" },
+                      { header: "Sort Order", accessor: (category) => category.sortOrder },
+                      { header: "Status", accessor: (category) => (category.isActive ? "Active" : "Inactive") },
+                    ]
+                  )
+                }
+                disabled={!categories.length}
+              />
+
               <Button
                 variant="outline"
                 onClick={() => setIsImportOpen(true)}

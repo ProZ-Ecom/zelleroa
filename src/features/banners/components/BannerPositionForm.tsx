@@ -16,10 +16,10 @@ const bannerPositionFormSchema = z.object({
     .min(1, "Name is required")
     .max(100, "Name cannot exceed 100 characters"),
   slug: z
-    .string({ message: "Slug is required" })
+    .string({ message: "Banner position code is required" })
     .trim()
-    .min(1, "Slug is required")
-    .max(120, "Slug cannot exceed 120 characters")
+    .min(1, "Banner position code is required")
+    .max(120, "Banner position code cannot exceed 120 characters")
     .regex(
       /^[a-z0-9]+(-[a-z0-9]+)*$/,
       "Use lowercase letters, numbers and hyphens only (e.g. home-hero)"
@@ -86,7 +86,7 @@ export function BannerPositionForm({
 
         <FormInput
           name="slug"
-          label="Slug"
+          label="Banner Position Code"
           description="Unique key used by the storefront to fetch banners for this position (e.g. home-hero, home-offer, home-popup-offer)."
           placeholder="e.g. home-hero"
           isSlug={false}

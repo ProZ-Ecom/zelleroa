@@ -124,7 +124,7 @@ export default function AdminStyleDetailsPage() {
               <dd className="text-neutral-800 font-medium">{style.name}</dd>
             </div>
             <div>
-              <dt className="text-xs font-semibold text-neutral-400 uppercase">Slug</dt>
+              <dt className="text-xs font-semibold text-neutral-400 uppercase">Style Code</dt>
               <dd className="text-neutral-800 font-mono">{style.slug}</dd>
             </div>
             <div>

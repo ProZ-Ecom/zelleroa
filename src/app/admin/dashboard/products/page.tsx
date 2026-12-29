@@ -417,7 +417,7 @@ export default function AdminProductsPage() {
                     "products",
                     [
                       { header: "Product Name", accessor: (p) => p.name },
-                      { header: "Slug", accessor: (p) => p.slug },
+                      { header: "Product Code", accessor: (p) => p.slug },
                       { header: "Category", accessor: (p) => p.categoryName || "—" },
                       { header: "Brand", accessor: (p) => p.brandName || "—" },
                       { header: "Gender", accessor: (p) => p.gender || "—" },

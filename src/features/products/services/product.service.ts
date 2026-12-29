@@ -146,7 +146,7 @@ export const productService = {
     // 4. Check duplicate slug
     const existingSlug = await productRepository.findBySlug(data.slug);
     if (existingSlug) {
-      throw ApiError.conflict(`An active product with slug '${data.slug}' already exists`);
+      throw ApiError.conflict(`An active product with code '${data.slug}' already exists`);
     }
 
     // 5. Check duplicate name
@@ -406,7 +406,7 @@ export const productService = {
     if (data.slug !== undefined && data.slug !== existing.slug) {
       const slugConflict = await productRepository.findBySlug(data.slug, uuid);
       if (slugConflict) {
-        throw ApiError.conflict(`An active product with slug '${data.slug}' already exists`);
+      throw ApiError.conflict(`An active product with code '${data.slug}' already exists`);
       }
       updateData.slug = data.slug;
     }

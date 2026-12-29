@@ -38,10 +38,10 @@ export const createAdminStyleSchema = z
       .min(1, "Style name cannot be empty")
       .max(200, "Style name cannot exceed 200 characters"),
     slug: z
-      .string({ message: "Slug is required" })
+      .string({ message: "Style code is required" })
       .trim()
-      .min(1, "Slug cannot be empty")
-      .max(220, "Slug cannot exceed 220 characters"),
+      .min(1, "Style code cannot be empty")
+      .max(220, "Style code cannot exceed 220 characters"),
     sku: z.string().trim().max(100, "SKU cannot exceed 100 characters").optional().nullable(),
     shortDescription: z
       .string()
@@ -75,8 +75,8 @@ export const updateAdminStyleSchema = z
     slug: z
       .string()
       .trim()
-      .min(1, "Slug cannot be empty")
-      .max(220, "Slug cannot exceed 220 characters")
+      .min(1, "Style code cannot be empty")
+      .max(220, "Style code cannot exceed 220 characters")
       .optional(),
     sku: z.string().trim().max(100, "SKU cannot exceed 100 characters").optional().nullable(),
     shortDescription: z

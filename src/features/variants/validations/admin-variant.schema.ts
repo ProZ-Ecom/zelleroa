@@ -8,10 +8,10 @@ export const createAdminVariantSchema = z
       .max(100, "Variant name cannot exceed 100 characters")
       .optional(),
     slug: z
-      .string({ message: "Slug is required" })
+      .string({ message: "Item code is required" })
       .trim()
-      .min(1, "Slug cannot be empty")
-      .max(255, "Slug cannot exceed 255 characters"),
+      .min(1, "Item code cannot be empty")
+      .max(255, "Item code cannot exceed 255 characters"),
     /** Amount added to the product base price whenever this color is picked. */
     priceAdjustment: z.coerce.number().optional().default(0),
     isFeatured: z.boolean().optional().default(false),
@@ -37,8 +37,8 @@ export const updateAdminVariantSchema = z
     slug: z
       .string()
       .trim()
-      .min(1, "Slug cannot be empty")
-      .max(255, "Slug cannot exceed 255 characters")
+      .min(1, "Item code cannot be empty")
+      .max(255, "Item code cannot exceed 255 characters")
       .optional(),
     /** Amount added to the product base price whenever this color is picked. */
     priceAdjustment: z.coerce.number().optional(),
