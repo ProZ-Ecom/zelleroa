@@ -153,15 +153,15 @@ function ClearConfirmModal({
       className="max-w-md p-6"
     >
       <div className="space-y-4 pt-2">
-        <p className="text-sm text-neutral-600 dark:text-neutral-300">
+        <p className="text-sm text-black">
           Currently using <strong>{usage?.totalMb || 0} MB</strong> of{" "}
           <strong>{usage?.limitMb || 50} MB</strong> ({usage?.usedPercent || 0}%).
           Found <strong>{usage?.fileCount || 0}</strong> unboxing video files.
         </p>
 
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-300">
-          <div className="font-semibold flex items-center gap-1.5 mb-1 text-emerald-900 dark:text-emerald-200">
-            <ShieldCheck className="h-4 w-4 text-emerald-600" />
+        <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-xs text-emerald-950">
+          <div className="font-semibold flex items-center gap-1.5 mb-1 text-emerald-950">
+            <ShieldCheck className="h-4 w-4 text-emerald-700" />
             Guaranteed File Safety:
           </div>
           Only return unboxing video files will be removed. Any other files in Google Drive or local storage are 100% safe and will <strong>NOT</strong> be touched.

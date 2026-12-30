@@ -97,7 +97,7 @@ export default function AdminVariantsPage() {
   const [viewMode, setViewMode] = useState<ViewMode>("table");
 
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(12);
+  const [pageSize, setPageSize] = useState(10);
 
   const del = useCatalogDelete({
     endpoint: "/api/admin/variants/bulk-delete",
@@ -927,7 +927,7 @@ export default function AdminVariantsPage() {
                   selectedIds={del.selectedIds}
                   onSelectedIdsChange={del.setSelectedIds}
                 pageSize={pageSize}
-                pageSizeOptions={[10, 12, 20, 30, 50]}
+                pageSizeOptions={[10, 20, 30, 50]}
                 page={page}
                 totalPages={totalPages}
                 totalItems={totalItems}

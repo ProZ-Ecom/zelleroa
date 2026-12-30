@@ -139,7 +139,12 @@ function AdjustmentContent() {
   const selected = selectedId ? selectedRows?.data?.[0] : undefined;
   const adjust = useAdjustStockLevel();
   const [historyPage, setHistoryPage] = useState(1);
-  const history = useStockMovements({ type: "ADJUSTMENT", page: historyPage, limit: 10 });
+  const [historyPageSize, setHistoryPageSize] = useState(10);
+  const history = useStockMovements({
+    type: "ADJUSTMENT",
+    page: historyPage,
+    limit: historyPageSize,
+  });
   const [isExporting, setIsExporting] = useState(false);
 
   const handleExportAll = async () => {
@@ -393,7 +398,9 @@ function AdjustmentContent() {
             columns={historyColumns}
             data={history.data?.data ?? []}
             emptyMessage="No adjustments yet"
-            pageSize={10}
+            pageSize={historyPageSize}
+            pageSizeOptions={[10, 20, 30, 50]}
+            onPageSizeChange={setHistoryPageSize}
             page={history.data?.meta?.page ?? historyPage}
             totalPages={history.data?.meta?.totalPages ?? 1}
             totalItems={history.data?.meta?.total ?? 0}
