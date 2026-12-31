@@ -16,6 +16,175 @@ import type { RegisterInput } from "../validations/user.schema";
 import { customerAssignmentService } from "@/features/agents/services/customer-assignment.service";
 import { REFERRAL_AGENT_COOKIE } from "@/lib/referral/cookie";
 
+type UserLifecycleAction = "delete" | "deactivate" | "ban";
+
+const IN_PROGRESS_ORDER_STATUSES = [
+  "pending",
+  "confirmed",
+  "processing",
+  "packed",
+  "shipped",
+  "out_for_delivery",
+] as const;
+
+const IN_PROGRESS_RETURN_STATUSES = [
+  "return_requested",
+  "under_review",
+  "approved",
+  "pickup_scheduled",
+  "picked_up",
+  "shipped_by_customer",
+  "received",
+  "qc_failed",
+  "returning_to_customer",
+  "returned_to_customer",
+  "refund_pending",
+] as const;
+
+const IN_PROGRESS_REPLACEMENT_STATUSES = [
+  "replacement_requested",
+  "under_review",
+  "approved",
+  "pickup_scheduled",
+  "picked_up",
+  "replacement_processing",
+  "replacement_shipped",
+] as const;
+
+function lifecycleActionLabel(action: UserLifecycleAction) {
+  return action === "delete" ? "delete" : action === "ban" ? "ban" : "deactivate";
+}
+
+async function anonymizeDeletedUser(userId: bigint) {
+  return db.$transaction(async (tx) => {
+    await tx.customerAddress.deleteMany({ where: { userId } });
+    await tx.customer_profiles.updateMany({
+      where: { user_id: userId },
+      data: {
+        name: null,
+        email: null,
+        phone: null,
+        is_whatsapp: false,
+        whatsapp_no: null,
+        dob: null,
+        profile_image: null,
+        referral_code: null,
+        bank_account_holder: null,
+        bank_name: null,
+        bank_account_number_enc: null,
+        bank_account_last4: null,
+        bank_ifsc: null,
+        is_active: false,
+        status: false,
+      },
+    });
+    return tx.user.update({
+      where: { id: userId },
+      data: {
+        name: "Deleted user",
+        email: null,
+        phone: null,
+        password_hash: null,
+        avatar: null,
+        referral_code: null,
+        status: "inactive",
+        is_active: false,
+        deleted_at: new Date(),
+      },
+    });
+  });
+}
+
+async function assertUserLifecycleAllowed(userId: bigint, action: UserLifecycleAction) {
+  const actionLabel = lifecycleActionLabel(action);
+
+  const activeOrder = await db.order.findFirst({
+    where: {
+      userId,
+      order_status: { in: [...IN_PROGRESS_ORDER_STATUSES] },
+    },
+    select: { orderNumber: true },
+  });
+  if (activeOrder) {
+    throw ApiError.badRequest(
+      `Can't ${actionLabel} this user while order ${activeOrder.orderNumber} is in progress.`
+    );
+  }
+
+  const activeReturn = await db.return_requests.findFirst({
+    where: { user_id: userId, status: { in: [...IN_PROGRESS_RETURN_STATUSES] } },
+    select: { return_number: true },
+  });
+  if (activeReturn) {
+    const reference = activeReturn.return_number ? ` (${activeReturn.return_number})` : "";
+    throw ApiError.badRequest(
+      `Can't ${actionLabel} this user while a return${reference} is in progress.`
+    );
+  }
+
+  const activeReplacement = await db.replacement_requests.findFirst({
+    where: { user_id: userId, status: { in: [...IN_PROGRESS_REPLACEMENT_STATUSES] } },
+    select: { replacement_number: true },
+  });
+  if (activeReplacement) {
+    const reference = activeReplacement.replacement_number
+      ? ` (${activeReplacement.replacement_number})`
+      : "";
+    throw ApiError.badRequest(
+      `Can't ${actionLabel} this user while a replacement${reference} is in progress.`
+    );
+  }
+
+  const activeRefund = await db.order.findFirst({
+    where: {
+      userId,
+      refunds: { some: { status: { in: ["initiated", "processing"] } } },
+    },
+    select: { orderNumber: true },
+  });
+  if (activeRefund) {
+    throw ApiError.badRequest(
+      `Can't ${actionLabel} this user while a refund for order ${activeRefund.orderNumber} is being processed.`
+    );
+  }
+
+  // A canceled online order may still have money owed to the customer. COD
+  // cancellations have no customer payment to refund and remain eligible.
+  const cancelledOrders = await db.order.findMany({
+    where: { userId, order_status: "cancelled" },
+    select: {
+      orderNumber: true,
+      payments: {
+        select: {
+          amount: true,
+          status: true,
+          payment_methods: { select: { code: true } },
+          refunds: { select: { amount: true, status: true } },
+        },
+      },
+    },
+  });
+
+  for (const order of cancelledOrders) {
+    const hasUnresolvedOnlineRefund = order.payments.some((payment) => {
+      const isCod = payment.payment_methods.code.trim().toUpperCase() === "COD";
+      if (isCod || payment.status !== "success") return false;
+
+      const completedRefund = payment.refunds
+        .filter((refund) => refund.status === "completed")
+        .reduce((sum, refund) => sum + Number(refund.amount), 0);
+
+      return completedRefund < Number(payment.amount);
+    });
+
+    if (hasUnresolvedOnlineRefund) {
+      throw ApiError.badRequest(
+        `Can't ${actionLabel} this user while a refund for canceled online order ${order.orderNumber} is pending.`
+      );
+    }
+  }
+}
+
 export const userService = {
   async getUsers(params: GetUserParams = {}) {
     return userRepository.findAll(params);
@@ -198,7 +367,17 @@ export const userService = {
     if (data.name !== undefined) updateData.name = data.name;
     if (data.email !== undefined) updateData.email = data.email;
     if (data.phone !== undefined) updateData.phone = data.phone;
-    if (data.status !== undefined) updateData.status = data.status;
+    if (data.status !== undefined) {
+      if (data.status !== existing.status && data.status === "inactive") {
+        await assertUserLifecycleAllowed(BigInt(existing.internalId), "deactivate");
+      }
+      if (data.status !== existing.status && data.status === "banned") {
+        await assertUserLifecycleAllowed(BigInt(existing.internalId), "ban");
+      }
+      updateData.status = data.status;
+      if (data.status === "inactive" || data.status === "banned") updateData.is_active = false;
+      if (data.status === "active") updateData.is_active = true;
+    }
     if (data.roleId !== undefined && data.roleId !== null && !isNaN(Number(data.roleId))) {
       updateData.role = { connect: { id: BigInt(data.roleId) } };
     }
@@ -212,7 +391,12 @@ export const userService = {
       throw ApiError.notFound("User not found");
     }
 
-    return userRepository.delete(id);
+    const userId = BigInt(existing.internalId);
+    await assertUserLifecycleAllowed(userId, "delete");
+
+    // Always preserve the user row as an anonymized tombstone so every linked
+    // business record and audit trail keeps its original relationship.
+    return anonymizeDeletedUser(userId);
   },
 
   async resetPassword(id: string | number | bigint, password: string) {

@@ -630,7 +630,7 @@ const { data, isLoading, error, refetch } = useUsers({ page, limit: pageSize });
           }
         }}
         title="Delete User"
-        description="Are you sure you want to delete this user? This action cannot be undone."
+        description="This removes the user's account and personal details. Order and payment history will be retained for audit and reporting."
         confirmText="Delete"
         variant="destructive"
         isLoading={deleteMutation.isPending}

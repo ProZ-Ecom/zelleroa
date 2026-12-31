@@ -81,5 +81,11 @@ Date : 19-12-2026
 Date : 22-12-2026
 
    -Bulk delete option added for catalog module
+
+##Version 1.1.1
+
+Date : 31-12-2026
+
+   -User module Delete functionality is updated
   
 
