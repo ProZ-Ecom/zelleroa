@@ -46,7 +46,7 @@ function formatUser<T extends Record<string, any>>(user: T) {
 }
 
 function buildUserWhere(params: GetUserParams): Prisma.UserWhereInput {
-  const where: Prisma.UserWhereInput = {};
+  const where: Prisma.UserWhereInput = { deleted_at: null };
 
   if (params.status) {
     where.status = params.status as Prisma.Enumusers_statusFilter["equals"];
@@ -125,7 +125,7 @@ export const userRepository = {
     }
 
     const user = await db.user.findFirst({
-      where,
+      where: { AND: [where, { deleted_at: null }] },
       select: userSelect,
     });
     return user ? formatUser(user) : null;
