@@ -1,14 +1,13 @@
 import { apiClient } from "@/lib/api/api-client";
 import type {
-  AdminBulkOrderListParams,
   AdminBulkOrderListResponse,
   AdminBulkOrderListItem,
   BulkOrderEnquiryResponse,
   BulkOrderEnquiryStatus,
 } from "../types";
 import type {
+  AcceptBulkOrderInput,
   AdminBulkOrderListInput,
-  UpdateBulkOrderStatusInput,
 } from "../validations/bulk-order.schema";
 
 /**
@@ -68,6 +67,23 @@ export async function updateBulkOrderStatus(
   const response = await apiClient.put<BulkOrderEnquiryResponse>(
     `/api/admin/bulk-orders/${encodeURIComponent(cleanUuid)}/status`,
     { status, comment }
+  );
+
+  return response.data!;
+}
+
+/**
+ * Accept a bulk order enquiry, check & deduct inventory stock atomically, and convert to Order
+ * POST /api/admin/bulk-orders/:uuid/accept
+ */
+export async function acceptBulkOrder(
+  uuid: string,
+  input: AcceptBulkOrderInput
+): Promise<BulkOrderEnquiryResponse> {
+  const cleanUuid = uuid.trim();
+  const response = await apiClient.post<BulkOrderEnquiryResponse>(
+    `/api/admin/bulk-orders/${encodeURIComponent(cleanUuid)}/accept`,
+    input
   );
 
   return response.data!;

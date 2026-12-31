@@ -14,11 +14,6 @@ export interface AdminStyleResponse {
   sku: string | null;
   shortDescription: string | null;
   description: string | null;
-  ingredients: string | null;
-  isReadyToMix: boolean;
-  cookingRecipe: string | null;
-  shelfLife: string | null;
-  vegType: "veg" | "nonveg" | "vegan" | "na";
   basePrice: number;
   isFeatured: boolean;
   isNewArrival: boolean;

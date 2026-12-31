@@ -30,6 +30,17 @@ export default function CommissionReportsPage() {
       breadcrumbs={[{ label: "Dashboard", href: "/admin/dashboard" }, { label: "Commission reports" }]}
     >
       <div className="flex flex-col gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:grid-cols-4">
+          <MetricCard label="Orders" value={isLoading || !data ? "—" : data.totals.orders} />
+          <MetricCard label="Sales" value={isLoading || !data ? "—" : money(data.totals.sales)} hint="Product value, excl. delivery" />
+          <MetricCard label="Total earned" value={isLoading || !data ? "—" : money(data.totals.totalEarned)} />
+          <MetricCard label="Paid out" value={isLoading || !data ? "—" : money(data.totals.paid)} tone="good" />
+          <MetricCard label="Pending" value={isLoading || !data ? "—" : money(data.totals.pending)} tone="warn" />
+          <MetricCard label="Approved / in payout" value={isLoading || !data ? "—" : money(data.totals.approved)} tone="good" />
+          <MetricCard label="Cancelled / reversed" value={isLoading || !data ? "—" : money(data.totals.cancelledOrReversed)} />
+          <MetricCard label="Clawback due" value={isLoading || !data ? "—" : money(data.totals.clawbackDue)} tone={(data?.totals.clawbackDue ?? 0) > 0 ? "warn" : "default"} hint="Already paid, later reversed" />
+        </div>
+
         <Panel>
           <AdminFilterBar fields={FIELDS} values={filters} onApply={setFilters} />
         </Panel>
@@ -41,18 +52,7 @@ export default function CommissionReportsPage() {
             <TableSkeleton />
           </Panel>
         ) : (
-          <>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:grid-cols-4">
-              <MetricCard label="Orders" value={data.totals.orders} />
-              <MetricCard label="Sales" value={money(data.totals.sales)} hint="Product value, excl. delivery" />
-              <MetricCard label="Total earned" value={money(data.totals.totalEarned)} />
-              <MetricCard label="Paid out" value={money(data.totals.paid)} tone="good" />
-              <MetricCard label="Pending" value={money(data.totals.pending)} tone="warn" />
-              <MetricCard label="Approved / in payout" value={money(data.totals.approved)} tone="good" />
-              <MetricCard label="Cancelled / reversed" value={money(data.totals.cancelledOrReversed)} />
-              <MetricCard label="Clawback due" value={money(data.totals.clawbackDue)} tone={data.totals.clawbackDue > 0 ? "warn" : "default"} hint="Already paid, later reversed" />
-            </div>
-            <Panel title="By Sales Partner">
+          <Panel title="By Sales Partner">
               <SimpleTable
                 rows={data.data}
                 rowKey={(r) => r.agentId}
@@ -70,7 +70,6 @@ export default function CommissionReportsPage() {
                 ]}
               />
             </Panel>
-          </>
         )}
       </div>
     </PageContainer>

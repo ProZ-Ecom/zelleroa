@@ -43,6 +43,7 @@ import { ShipReturnModal } from "@/features/returns/components/ShipReturnModal";
 import type { RequestSummary } from "@/features/returns/lib/summary";
 import { WriteReviewModal, type ReviewTargetItem } from "@/features/reviews/components/WriteReviewModal";
 import { ContactFormModal } from "@/features/contact/components/ContactFormModal";
+import { ORDER_CARE_EMAIL, buildOrderCareMailto } from "@/constants/storefront";
 
 const STATUS_OPTIONS: DropdownOption[] = [
   { value: "all", label: "All Orders" },
@@ -450,11 +451,18 @@ export function OrdersTab({
           <h2 className="text-xl sm:text-2xl font-bold uppercase tracking-wide text-theme-text-secondary">
             My Orders
           </h2>
-          {!isLoading && orders.length > 0 && (
-            <p className="text-xs text-theme-text-muted mt-0.5">
-              {orders.length} order{orders.length !== 1 ? "s" : ""} found
-            </p>
-          )}
+          <p className="text-xs text-theme-text-muted mt-0.5">
+            {!isLoading && orders.length > 0 && (
+              <span>{orders.length} order{orders.length !== 1 ? "s" : ""} found · </span>
+            )}
+            Order queries:{" "}
+            <a
+              href={buildOrderCareMailto()}
+              className="font-semibold text-theme-primary hover:underline"
+            >
+              {ORDER_CARE_EMAIL}
+            </a>
+          </p>
         </div>
         {/* Filters Row */}
         <div className="flex items-center gap-2.5 flex-wrap sm:flex-nowrap">

@@ -449,7 +449,7 @@ export const razorpayService = {
               },
             },
             inventories: {
-              select: { quantity_available: true, quantity_reserved: true },
+              select: { quantity_available: true },
             },
           },
         });
@@ -468,15 +468,13 @@ export const razorpayService = {
         }
 
         // Ensure sufficient available stock before initiating live payment
-        const rawAvailable = vup.inventories?.quantity_available ?? 0;
-        const reserved = vup.inventories?.quantity_reserved || 0;
-        const effectiveStock = Math.max(0, rawAvailable - reserved);
+        const availableStock = Math.max(0, vup.inventories?.quantity_available ?? 0);
 
-        if (effectiveStock < item.quantity) {
+        if (availableStock < item.quantity) {
           throw ApiError.badRequest(
-            effectiveStock === 0
+            availableStock === 0
               ? `"${item.productName}" is out of stock. Please remove it from your cart.`
-              : `Only ${effectiveStock} unit${effectiveStock === 1 ? "" : "s"} left for "${item.productName}". Please update your cart.`
+              : `Only ${availableStock} unit${availableStock === 1 ? "" : "s"} left for "${item.productName}". Please update your cart.`
           );
         }
 

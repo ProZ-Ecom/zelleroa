@@ -9,7 +9,6 @@ import {
   Boxes,
   CircleDollarSign,
   Layers,
-  Lock,
   Package,
   PackageX,
   Palette,
@@ -182,7 +181,7 @@ export default function InventoryDashboardPage() {
   const topCategoryValue = data?.topCategories[0]?.costValue ?? 0;
 
   return (
-    <div className="flex flex-1 min-h-0 flex-col overflow-auto">
+    <div className="flex flex-1 min-h-0 flex-col">
       <AdminPageHeader
         title="Inventory"
         description="Your own stock, by product colour and size."
@@ -242,10 +241,11 @@ export default function InventoryDashboardPage() {
                 hint="Units free to sell"
               />
               <StatCard
-                label="Reserved stock"
-                value={units(data.totalReservedStock)}
-                icon={Lock}
-                hint="Held for orders not yet shipped"
+                label="Sold stock"
+                value={units(data.totalSoldStock)}
+                icon={TrendingUp}
+                href="/admin/dashboard/reports/inventory"
+                hint="Units sold in active orders"
               />
               <StatCard
                 label={`Low stock (≤ ${data.lowStockThreshold})`}

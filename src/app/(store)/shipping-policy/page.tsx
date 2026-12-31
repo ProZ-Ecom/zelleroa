@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { PolicyLayout } from "@/components/storefront/policy/PolicyLayout";
+import { PolicyLayout, PolicyOrderCareCallout } from "@/components/storefront/policy/PolicyLayout";
 import { Truck, Clock, ShieldCheck, MapPin } from "lucide-react";
 import { constructMetadata } from "@/lib/seo";
 
@@ -125,6 +125,11 @@ export default function ShippingPolicyPage() {
           If you receive an outer package that appears physically damaged or tampered with, please do not accept the delivery or note it clearly on the delivery proof. Per our Return Policy, we strictly recommend recording a continuous unboxing video when opening your package.
         </p>
       </section>
+
+      <PolicyOrderCareCallout
+        title="Delivery & Shipment Queries"
+        description="For assistance with delayed shipments, delivery attempts, or damaged packages, please email our Order Care team with your Order ID at"
+      />
     </PolicyLayout>
   );
 }

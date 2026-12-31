@@ -1,9 +1,12 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { Search } from "lucide-react";
 import { useAgentOptions } from "../../hooks/use-admin-agents";
 import { fieldCls } from "../shared";
+import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
+import { ClearFiltersButton } from "@/components/common/clear-filters-button";
 
 export interface FilterField {
   name: string;
@@ -18,25 +21,39 @@ interface Props {
   onApply: (values: Record<string, string>) => void;
 }
 
-/** Filters are staged locally and only applied on submit, so typing never fires a request per keystroke. */
+/** Filters auto-apply immediately for selects/dates and debounced (300ms) for text inputs. */
 export function AdminFilterBar({ fields, values, onApply }: Props) {
   const [draft, setDraft] = useState<Record<string, string>>(values);
+  const [prevValues, setPrevValues] = useState(values);
   const { data: agents } = useAgentOptions();
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  if (values !== prevValues) {
+    setPrevValues(values);
+    setDraft(values);
+  }
 
   useEffect(() => {
-    setDraft(values);
-  }, [values]);
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+    };
+  }, []);
 
-  const set = (name: string, value: string) => setDraft((d) => ({ ...d, [name]: value }));
+  const set = (name: string, value: string, debounce = false) => {
+    const next = { ...draft, [name]: value };
+    setDraft(next);
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    if (debounce) {
+      debounceRef.current = setTimeout(() => onApply(next), 300);
+    } else {
+      onApply(next);
+    }
+  };
+
+  const hasActive = Object.values(draft).some((v) => Boolean(v?.trim()));
 
   return (
-    <form
-      className="flex flex-wrap items-end gap-3 px-4 py-3 sm:px-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        onApply(draft);
-      }}
-    >
+    <div className="flex flex-wrap items-end gap-3 px-4 py-3 sm:px-5">
       {fields.map((f) => (
         <div key={f.name} className="flex min-w-[10rem] flex-1 flex-col gap-1 text-xs font-medium text-neutral-600 sm:flex-none">
           <span>{f.label}</span>
@@ -60,6 +77,16 @@ export function AdminFilterBar({ fields, values, onApply }: Props) {
                 aria-label={f.label}
               />
             </div>
+          ) : f.type === "text" ? (
+            <div className="w-52">
+              <Input
+                leftIcon={<Search className="h-4 w-4" />}
+                value={draft[f.name] ?? ""}
+                onChange={(e) => set(f.name, e.target.value, true)}
+                placeholder={`Search ${f.label.toLowerCase()}...`}
+                className="h-10 text-xs"
+              />
+            </div>
           ) : (
             <input
               className={fieldCls}
@@ -70,21 +97,15 @@ export function AdminFilterBar({ fields, values, onApply }: Props) {
           )}
         </div>
       ))}
-      <div className="flex gap-2">
-        <button type="submit" className="h-10 rounded-xl bg-theme-primary hover:bg-theme-primary-hover px-4 text-sm font-semibold text-white transition-colors">
-          Apply
-        </button>
-        <button
-          type="button"
-          className="h-10 rounded-xl border border-neutral-200 px-4 text-sm font-medium hover:bg-neutral-50"
+      {hasActive && (
+        <ClearFiltersButton
           onClick={() => {
+            if (debounceRef.current) clearTimeout(debounceRef.current);
             setDraft({});
             onApply({});
           }}
-        >
-          Reset
-        </button>
-      </div>
-    </form>
+        />
+      )}
+    </div>
   );
 }

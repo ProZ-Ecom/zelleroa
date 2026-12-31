@@ -18,6 +18,7 @@ export const GET = createApiHandler(
         search: query?.search,
         isActive: query?.isActive,
         parentId: query?.parentId,
+        missingImage: query?.missingImage,
       });
 
       return apiSuccess(result.data, "Categories fetched successfully", 200, result.meta);
@@ -46,5 +47,7 @@ export const POST = createApiHandler(
     requireAuth: true,
     requiredRole: ["ADMIN", "STAFF"],
     bodySchema: createAdminCategorySchema,
+    // Up to 100 rows can be submitted sequentially from ExcelImportDialog.
+    rateLimit: { limit: 120, windowMs: 60_000 },
   }
 );

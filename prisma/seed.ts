@@ -102,13 +102,13 @@ async function main() {
 
   console.log("Permissions created and assigned to admin role");
 
-  let adminUser = await prisma.user.findFirst({ where: { email: "admin@zellora.com" } });
+  let adminUser = await prisma.user.findFirst({ where: { email: "zelloraindia@zellora.in" } });
   if (!adminUser) {
     adminUser = await prisma.user.create({
       data: {
         uuid: crypto.randomUUID(),
         name: "Zellora Admin",
-        email: "admin@zellora.com",
+        email: "zelloraindia@zellora.in",
         password_hash: adminPassword,
         role: { connect: { id: adminRole.id } },
         status: "active",
@@ -119,22 +119,6 @@ async function main() {
     await prisma.user.update({
       where: { id: adminUser.id },
       data: { uuid: crypto.randomUUID() },
-    });
-  }
-
-  // Also maintain legacy email if needed
-  let legacyAdmin = await prisma.user.findFirst({ where: { email: "admin@rithusnacks.com" } });
-  if (!legacyAdmin) {
-    await prisma.user.create({
-      data: {
-        uuid: crypto.randomUUID(),
-        name: "Admin",
-        email: "admin@rithusnacks.com",
-        password_hash: adminPassword,
-        role: { connect: { id: adminRole.id } },
-        status: "active",
-        email_verified_at: new Date(),
-      },
     });
   }
 
@@ -188,7 +172,7 @@ async function main() {
   console.log("Default banner positions created/verified");
 
   console.log("\n--- Seed Complete ---");
-  console.log("Admin Login: admin@rithusnacks.com / admin123");
+  console.log("Admin Login: zelloraindia@zellora.in / admin123");
   console.log("Customer Login: customer@example.com / customer123");
 }
 

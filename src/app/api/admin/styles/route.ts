@@ -8,8 +8,8 @@ import type { AdminStyleResponse } from "@/features/styles/types";
 type StyleListRow = Awaited<ReturnType<typeof styleRepository.findAdminList>>["data"][number];
 
 function formatStyleListRow(style: StyleListRow, categoryNames: Map<string, string>): AdminStyleResponse {
-  // Brand lives on the Product now; a Style only overrides it.
-  const brand = style.brand ?? style.product?.brand ?? null;
+  // Brand belongs to Styles; unbranded Styles stay null instead of falling back to Product brand.
+  const brand = style.brand ?? null;
   const primaryImgObj = style.images?.find((img) => img.is_primary) ?? style.images?.[0];
 
   const colorNames = new Set<string>();
@@ -40,11 +40,6 @@ function formatStyleListRow(style: StyleListRow, categoryNames: Map<string, stri
     sku: style.sku,
     shortDescription: style.short_description,
     description: style.description,
-    ingredients: style.ingredients,
-    isReadyToMix: Boolean(style.is_ready_to_mix),
-    cookingRecipe: style.cooking_recipe,
-    shelfLife: style.shelf_life,
-    vegType: (style.veg_type as AdminStyleResponse["vegType"]) || "na",
     basePrice: Number(style.base_price ?? 0),
     isFeatured: Boolean(style.is_featured),
     isNewArrival: Boolean(style.is_new_arrival),

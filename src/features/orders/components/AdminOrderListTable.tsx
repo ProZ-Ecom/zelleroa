@@ -55,6 +55,7 @@ import {
 } from "@/features/orders/components/OrderStatusBadge";
 import {
   PAYMENT_STATUSES,
+  type AdminOrdersListParams,
   type OrderListItemResponse,
   type OrderStatus,
   type PaymentStatus,
@@ -64,12 +65,14 @@ interface AdminOrderListTableProps {
   status?: OrderStatus;
   emptyMessage?: string;
   channel?: "all" | "online" | "pos";
+  orderSource?: AdminOrdersListParams["orderSource"];
 }
 
 export function AdminOrderListTable({
   status,
   emptyMessage = "No orders found matching your criteria.",
   channel = "online",
+  orderSource,
 }: AdminOrderListTableProps) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
@@ -106,6 +109,7 @@ export function AdminOrderListTable({
     status: status || undefined,
     paymentStatus: (paymentFilter || undefined) as PaymentStatus | undefined,
     channel,
+    orderSource,
   });
 
   const { data: orderDetail, isLoading: detailLoading } =
@@ -207,6 +211,11 @@ export function AdminOrderListTable({
               POS Counter
             </span>
           )}
+          {row.original.orderSource === "BULK_ORDER" && (
+            <span className="mt-0.5 inline-block rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700 border border-indigo-100">
+              Bulk Order
+            </span>
+          )}
         </div>
       ),
     },
@@ -289,124 +298,6 @@ export function AdminOrderListTable({
           },
         ] as ColumnDef<OrderListItemResponse, unknown>[])
       : []),
-    {
-      accessorKey: "delivery.staff",
-      header: "Delivery",
-      cell: ({ row }) => {
-        const delivery = row.original.delivery;
-        const staff = delivery?.staff;
-        const isAssigned = delivery?.isAssigned && !!staff;
-        const orderStatus = (row.original.status || "").toLowerCase();
-
-        if (isAssigned && staff) {
-          const initial = staff.name.charAt(0).toUpperCase();
-
-          return (
-            <div className="flex items-center gap-2 max-w-[180px]">
-              <div className="grid h-7 w-7 place-items-center rounded-full bg-secondary-600 text-white text-xs font-bold shrink-0">
-                {initial}
-              </div>
-              <div className="min-w-0 leading-tight">
-                <div className="font-semibold text-xs text-neutral-900 truncate">
-                  {staff.name}
-                </div>
-                <div className="text-[10.5px] text-neutral-500 font-mono truncate">
-                  {formatPhone(staff.phone, "") || staff.email || "Staff"}
-                </div>
-              </div>
-            </div>
-          );
-        }
-
-        const courier = row.original.courierShipment;
-        if (courier && (courier.carrier || courier.trackingNumber)) {
-          return (
-            <div className="flex flex-col gap-0.5 max-w-[180px]">
-              <div className="flex items-center gap-1 text-xs font-semibold text-neutral-800 truncate">
-                <Truck className="h-3.5 w-3.5 text-secondary-600 shrink-0" />
-                <span className="truncate">{courier.carrier || "Courier"}</span>
-              </div>
-              {courier.trackingNumber && (
-                <div className="text-[10.5px] text-neutral-500 font-mono truncate">
-                  {courier.trackingNumber}
-                </div>
-              )}
-            </div>
-          );
-        }
-
-        if (orderStatus === "delivered") {
-          return (
-            <div className="flex flex-col gap-0.5">
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 w-fit">
-                <CheckCircle2 className="h-3 w-3 text-emerald-600" />
-                Delivered
-              </span>
-              {row.original.deliveredAt && (
-                <span className="text-[10px] text-neutral-400 font-mono">
-                  {new Date(row.original.deliveredAt).toLocaleDateString("en-IN", {
-                    month: "short",
-                    day: "numeric",
-                  })}
-                </span>
-              )}
-            </div>
-          );
-        }
-
-        if (orderStatus === "shipped") {
-          return (
-            <div className="flex items-center gap-1.5">
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200">
-                <Truck className="h-3 w-3 text-blue-600" />
-                Shipped
-              </span>
-            </div>
-          );
-        }
-
-        if (orderStatus === "out_for_delivery") {
-          return (
-            <div className="flex items-center gap-1.5">
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
-                <Truck className="h-3 w-3 text-amber-600" />
-                Out for delivery
-              </span>
-            </div>
-          );
-        }
-
-        if (orderStatus === "returned") {
-          return (
-            <div className="flex items-center gap-1.5">
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-700 bg-slate-50 px-2 py-0.5 rounded-full border border-slate-200">
-                Returned
-              </span>
-            </div>
-          );
-        }
-
-        if (orderStatus === "cancelled") {
-          return (
-            <div className="flex items-center gap-1.5">
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-neutral-400 bg-neutral-50 px-2 py-0.5 rounded-full border border-neutral-200">
-                <XCircle className="h-3 w-3 text-neutral-400" />
-                Cancelled
-              </span>
-            </div>
-          );
-        }
-
-        return (
-          <div className="flex items-center gap-1.5">
-            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-neutral-500 bg-cream-100 px-2 py-0.5 rounded-full border border-cream-border">
-              <Package className="h-3 w-3 text-neutral-400" />
-              Not shipped
-            </span>
-          </div>
-        );
-      },
-    },
     {
       accessorKey: "placedAt",
       header: "Placed At",
@@ -737,7 +628,7 @@ export function AdminOrderListTable({
             onClick={() =>
               exportDataToCsv(
                 orders,
-                `orders-${status || "all"}`,
+                `orders-${orderSource === "BULK_ORDER" ? "bulk" : status || "all"}`,
                 [
                   { header: "Order Number", accessor: (o) => o.orderNumber },
                   { header: "Customer", accessor: (o) => o.customer?.name || "-" },

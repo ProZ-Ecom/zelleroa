@@ -8,6 +8,7 @@ import {
   useUpdateGstRate,
   useDeleteGstRate,
 } from "@/features/gst-rates/hooks/use-gst-rate-mutations";
+import { createGstRate } from "@/features/gst-rates/api/get-gst-rates";
 
 import { DataTable } from "@/components/admin/data-table/DataTable";
 import {
@@ -229,7 +230,7 @@ export default function AdminGstRatesPage() {
           { key: "igstPercent", header: "IGST %", info: "0-100, usually CGST + SGST (e.g. 5).", required: true, type: "number", samples: [5, 12, 18] },
         ]}
         schema={createAdminGstRateSchema}
-        createRow={(payload) => createMutation.mutateAsync(payload)}
+        createRow={(payload) => createGstRate(payload)}
         onImported={() => refetch()}
       />
 

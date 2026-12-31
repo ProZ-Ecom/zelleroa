@@ -444,13 +444,13 @@ export function PosExchangeModal({
               </label>
               <div className="flex gap-2">
                 <div className="relative flex-1">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
                   <Input
                     ref={searchInputRef}
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
+                    leftIcon={<Search className="h-4 w-4" />}
                     placeholder="Enter Invoice # (e.g. ZEL/26-27/0042) or Customer 10-digit Phone"
-                    className="pl-9 h-11"
+                    className="h-11"
                     onKeyDown={(e) => {
                       if (e.key === "Enter") {
                         e.preventDefault();

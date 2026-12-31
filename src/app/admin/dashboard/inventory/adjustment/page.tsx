@@ -139,7 +139,12 @@ function AdjustmentContent() {
   const selected = selectedId ? selectedRows?.data?.[0] : undefined;
   const adjust = useAdjustStockLevel();
   const [historyPage, setHistoryPage] = useState(1);
-  const history = useStockMovements({ type: "ADJUSTMENT", page: historyPage, limit: 10 });
+  const [historyPageSize, setHistoryPageSize] = useState(10);
+  const history = useStockMovements({
+    type: "ADJUSTMENT",
+    page: historyPage,
+    limit: historyPageSize,
+  });
   const [isExporting, setIsExporting] = useState(false);
 
   const handleExportAll = async () => {
@@ -210,13 +215,13 @@ function AdjustmentContent() {
   };
 
   return (
-    <div className="flex flex-1 min-h-0 flex-col overflow-auto">
+    <div className="flex flex-1 min-h-0 flex-col">
       <AdminPageHeader
         title="Stock Adjustment"
         description="Correct stock for damage, loss or count differences. Every adjustment is logged."
       />
 
-      <div className="mt-6 grid max-w-5xl grid-cols-1 gap-6 rounded-2xl bg-white p-6 lg:grid-cols-2">
+      <div className="mt-6 grid grid-cols-1 gap-6 rounded-2xl bg-white p-6 lg:grid-cols-2">
         <div className="space-y-5">
           <div>
             <label className={labelCls}>Product (colour / size) *</label>
@@ -237,9 +242,8 @@ function AdjustmentContent() {
               </div>
             ) : (
               <div ref={searchRef} className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
                 <Input
-                  className="pl-9"
+                  leftIcon={<Search className="h-4 w-4" />}
                   placeholder="Search by product name or SKU..."
                   value={search}
                   onChange={(e) => {
@@ -386,7 +390,7 @@ function AdjustmentContent() {
       </div>
 
       <h2 className="mb-3 mt-8 font-semibold">Recent adjustments</h2>
-      <div className="max-w-5xl pb-6">
+      <div className="pb-6">
         {history.isLoading && !history.data ? (
           <AdminTableSkeleton />
         ) : (
@@ -394,7 +398,9 @@ function AdjustmentContent() {
             columns={historyColumns}
             data={history.data?.data ?? []}
             emptyMessage="No adjustments yet"
-            pageSize={10}
+            pageSize={historyPageSize}
+            pageSizeOptions={[10, 20, 30, 50]}
+            onPageSizeChange={setHistoryPageSize}
             page={history.data?.meta?.page ?? historyPage}
             totalPages={history.data?.meta?.totalPages ?? 1}
             totalItems={history.data?.meta?.total ?? 0}

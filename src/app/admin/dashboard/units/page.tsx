@@ -8,6 +8,7 @@ import {
   useUpdateUnit,
   useDeleteUnit,
 } from "@/features/units/hooks";
+import { createUnit } from "@/features/units/api/get-units";
 
 import { DataTable } from "@/components/admin/data-table/DataTable";
 import {
@@ -20,6 +21,8 @@ import { Button } from "@/components/ui/button";
 import { ExcelImportDialog } from "@/components/common/ExcelImportDialog";
 import { createAdminUnitSchema } from "@/features/units/validations/admin-unit.schema";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { BulkActionBar } from "@/components/admin/BulkActionBar";
+import { useCatalogDelete } from "@/features/catalog/hooks/use-catalog-delete";
 import { FormModal } from "@/components/common/FormModal";
 import { ExportButton } from "@/components/common/export-button";
 import { ClearFiltersButton } from "@/components/common/clear-filters-button";
@@ -39,8 +42,6 @@ export default function AdminUnitsPage() {
 
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-
-  const [deleteId, setDeleteId] = useState<string | null>(null);
 
   const [isCreateOpen, setIsCreateOpen] = useState(false);
 
@@ -75,9 +76,17 @@ export default function AdminUnitsPage() {
 
   const createMutation = useCreateUnit();
   const updateMutation = useUpdateUnit();
-  const deleteMutation = useDeleteUnit();
 
   const units = data?.data ?? [];
+
+  const del = useCatalogDelete({
+    endpoint: "/api/admin/units/bulk-delete",
+    itemLabel: "Unit",
+    pluralLabel: "Units",
+    onDeleted: () => {
+      refetch();
+    },
+  });
   const baseUnits = baseUnitsData?.data ?? [];
 
   const columns: ColumnDef<AdminUnitResponse>[] = [
@@ -168,7 +177,7 @@ export default function AdminUnitsPage() {
           <Button
             variant="ghost"
             size="icon"
-            onClick={() => setDeleteId(row.original.id)}
+            onClick={() => del.openSingleDelete(row.original.id, row.original.name)}
           >
             <Trash2 className="h-4 w-4 text-[var(--color-error-600)]" />
           </Button>
@@ -307,10 +316,20 @@ export default function AdminUnitsPage() {
             </div>
           </div>
 
-          <div className="mt-6 flex-1 min-h-0 flex flex-col">
+          <div className="mt-6 flex-1 min-h-0 flex flex-col gap-3">
+            <BulkActionBar
+              selectedCount={del.selectedIds.length}
+              onClear={del.clearSelection}
+              onDelete={del.openBulkDelete}
+              isDeleting={del.isDeleting}
+            />
             <DataTable
               columns={columns}
               data={units}
+              selectable
+              getRowId={(r) => r.id}
+              selectedIds={del.selectedIds}
+              onSelectedIdsChange={del.setSelectedIds}
               pageSize={pageSize}
               pageSizeOptions={[10, 20, 30, 50]}
               page={data?.meta?.page ?? page}
@@ -345,7 +364,7 @@ export default function AdminUnitsPage() {
           conversionFactor: row.conversionFactor ?? 1,
         })}
         schema={createAdminUnitSchema}
-        createRow={(payload) => createMutation.mutateAsync(payload)}
+        createRow={(payload) => createUnit(payload)}
         onImported={() => refetch()}
       />
 
@@ -414,26 +433,7 @@ export default function AdminUnitsPage() {
       </FormModal>
 
       {/* DELETE */}
-      <ConfirmDialog
-        open={!!deleteId}
-        onClose={() => setDeleteId(null)}
-        onConfirm={async () => {
-          if (deleteId) {
-            try {
-              await deleteMutation.mutateAsync(deleteId);
-              toast.success("Unit deleted", "The unit was removed successfully.");
-              setDeleteId(null);
-            } catch (err: any) {
-              toast.error("Failed to delete unit", err?.message || "Please try again.");
-            }
-          }
-        }}
-        title="Delete Unit"
-        description="Are you sure you want to delete this unit? This action cannot be undone."
-        confirmText="Delete"
-        variant="destructive"
-        isLoading={deleteMutation.isPending}
-      />
+      <ConfirmDialog {...del.confirmProps} />
     </div>
   );
 }

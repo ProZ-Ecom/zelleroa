@@ -1,5 +1,6 @@
 import * as React from "react";
-import { Calendar, ShieldCheck, LucideIcon } from "lucide-react";
+import { Calendar, Mail, ShieldCheck, LucideIcon } from "lucide-react";
+import { ORDER_CARE_EMAIL, buildOrderCareMailto } from "@/constants/storefront";
 
 export interface PolicyLayoutProps {
   title: string;
@@ -48,5 +49,39 @@ export function PolicyLayout({
     </div>
   );
 }
+
+export interface PolicyOrderCareCalloutProps {
+  title: string;
+  description: string;
+}
+
+/** Shared callout directing order-specific policy questions to Order Care. */
+export function PolicyOrderCareCallout({
+  title,
+  description,
+}: PolicyOrderCareCalloutProps) {
+  return (
+    <section className="pt-6 border-t border-[var(--theme-border-subtle,#F0E6D6)]">
+      <div className="flex items-start gap-3 rounded-xl border border-[var(--theme-border,#EBE0D0)] bg-[var(--theme-surface-alt,#FCF7EE)] p-4 sm:p-5">
+        <Mail className="h-5 w-5 shrink-0 text-[var(--theme-primary,#5C1512)] mt-0.5" />
+        <div className="space-y-1 text-sm text-neutral-700">
+          <p className="font-semibold text-neutral-900">{title}</p>
+          <p className="leading-relaxed">
+            {description}{" "}
+            <a
+              href={buildOrderCareMailto()}
+              className="font-semibold text-[var(--theme-primary,#5C1512)] hover:underline break-all"
+            >
+              {ORDER_CARE_EMAIL}
+            </a>
+            .
+          </p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export { PolicyContactCard, type PolicyContactCardProps } from "./PolicyContactCard";
 
 export default PolicyLayout;

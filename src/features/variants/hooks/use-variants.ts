@@ -4,6 +4,7 @@ import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { variantKeys } from "@/lib/api/query-keys";
 import {
   getAdminVariants,
+  getAdminVariantsCount,
   getAdminProductVariants,
   getAdminVariant,
   getCustomerVariants,
@@ -45,6 +46,14 @@ export function useVariants(
     queryFn: () => getAdminVariants(params),
     placeholderData: keepPreviousData,
     ...options,
+  });
+}
+
+export function useVariantsCount(params?: AdminVariantListParams) {
+  return useQuery({
+    queryKey: [...variantKeys.all, "count", (params ?? {}) as Record<string, unknown>],
+    queryFn: () => getAdminVariantsCount(params),
+    placeholderData: keepPreviousData,
   });
 }
 

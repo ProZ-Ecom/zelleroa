@@ -9,7 +9,7 @@ import {
   Trash2,
   Star,
   User,
-  RotateCcw,
+  RefreshCw,
   Calendar,
   Image as ImageIcon,
   CheckCircle2,
@@ -25,6 +25,8 @@ import { ExportButton } from "@/components/common/export-button";
 import { ClearFiltersButton } from "@/components/common/clear-filters-button";
 import { exportDataToCsv } from "@/lib/export-csv";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { BulkActionBar } from "@/components/admin/BulkActionBar";
+import { useCatalogDelete } from "@/features/catalog/hooks/use-catalog-delete";
 import { formatDateTime } from "@/lib/utils";
 import { ReviewRatingStars } from "./ReviewRatingStars";
 import { ReviewStatusBadge } from "./ReviewStatusBadge";
@@ -61,7 +63,18 @@ export function AdminReviewListTable({
   // Selected review for modal details & delete modal
   const [selectedReview, setSelectedReview] = useState<ReviewResponse | null>(null);
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
-  const [reviewToDelete, setReviewToDelete] = useState<ReviewResponse | null>(null);
+
+  const del = useCatalogDelete({
+    endpoint: "/api/admin/reviews/bulk-delete",
+    itemLabel: "Review",
+    pluralLabel: "Reviews",
+    onDeleted: (deletedCount) => {
+      if (reviews.length <= deletedCount && page > 1) {
+        setPage(page - 1);
+      }
+      refetch();
+    },
+  });
 
   // Map tab filter to backend isApproved boolean
   const isApprovedQuery =
@@ -133,17 +146,6 @@ export function AdminReviewListTable({
       reviewId: review.id,
       isApproved,
     });
-  };
-
-  const handleConfirmDelete = async () => {
-    if (!reviewToDelete?.id) return;
-    await deleteMutation.mutateAsync(reviewToDelete.id);
-    setReviewToDelete(null);
-
-    // If deleting the last item on the page, navigate back one page if possible
-    if (reviews.length === 1 && page > 1) {
-      setPage(page - 1);
-    }
   };
 
   const tabs: ReviewStatusTab[] = [
@@ -330,7 +332,7 @@ export function AdminReviewListTable({
             {/* Delete Review Button */}
             <button
               type="button"
-              onClick={() => setReviewToDelete(review)}
+              onClick={() => del.openSingleDelete(review.id, review.product?.name || "this product")}
               disabled={isActionLoading}
               className="w-7 h-7 rounded-lg border border-red-200 bg-white hover:bg-red-50 text-red-600 hover:text-red-700 flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
               title="Delete review"
@@ -426,15 +428,17 @@ export function AdminReviewListTable({
             <Button
               type="button"
               variant="outline"
+              size="sm"
               onClick={() => refetch()}
               disabled={isFetching}
-              className="h-9 sm:h-10 md:h-11 rounded-lg sm:rounded-xl border-cream-border bg-white hover:bg-cream-100 text-neutral-700 px-3 shrink-0 shadow-xs cursor-pointer"
+              className="gap-1.5 text-xs h-9 sm:h-10 md:h-11 rounded-lg sm:rounded-xl px-3 shrink-0 cursor-pointer"
               title="Refresh review list"
               aria-label="Refresh review list"
             >
-              <RotateCcw
-                className={`h-3.5 w-3.5 sm:h-4 sm:w-4 ${isFetching ? "animate-spin text-secondary-600" : ""}`}
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`}
               />
+              Refresh
             </Button>
           </div>
         </div>
@@ -467,9 +471,22 @@ export function AdminReviewListTable({
             />
           </div>
         ) : (
-          <DataTable
-            columns={columns}
-            data={reviews}
+          <>
+            <div className="px-4 pt-3">
+              <BulkActionBar
+                selectedCount={del.selectedIds.length}
+                onClear={del.clearSelection}
+                onDelete={del.openBulkDelete}
+                isDeleting={del.isDeleting}
+              />
+            </div>
+            <DataTable
+              columns={columns}
+              data={reviews}
+              selectable
+              getRowId={(r) => r.id}
+              selectedIds={del.selectedIds}
+              onSelectedIdsChange={del.setSelectedIds}
             page={meta?.page ?? page}
             pageSize={meta?.limit ?? pageSize}
             totalItems={meta?.total ?? reviews.length}
@@ -486,6 +503,7 @@ export function AdminReviewListTable({
             }
             className="bg-white border-0"
           />
+          </>
         )}
       </div>
 
@@ -506,17 +524,7 @@ export function AdminReviewListTable({
       )}
 
       {/* Delete Confirmation Dialog */}
-      <ConfirmDialog
-        open={Boolean(reviewToDelete)}
-        onClose={() => setReviewToDelete(null)}
-        onConfirm={handleConfirmDelete}
-        title="Delete Review?"
-        description={`Are you sure you want to permanently delete this review for "${reviewToDelete?.product?.name || "this product"}"? This action cannot be undone.`}
-        confirmText="Yes, Delete"
-        cancelText="Cancel"
-        variant="destructive"
-        isLoading={deleteMutation.isPending}
-      />
+      <ConfirmDialog {...del.confirmProps} />
     </div>
   );
 }

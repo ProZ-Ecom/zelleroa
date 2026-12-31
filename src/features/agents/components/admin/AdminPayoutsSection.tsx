@@ -53,7 +53,7 @@ export function AdminPayoutsSection({ fixedAgent }: { fixedAgent?: string }) {
   ];
 
   return (
-    <Panel title="Payout requests">
+    <Panel title="Payout requests" className="flex-1 min-h-0 flex flex-col">
       <AdminFilterBar
         fields={fields}
         values={filters}

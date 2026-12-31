@@ -11,6 +11,8 @@ import { AdminTableSkeleton } from "@/components/admin/AdminTableSkeleton";
 import { ErrorState } from "@/components/ui/error-state";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { BulkActionBar } from "@/components/admin/BulkActionBar";
+import { useCatalogDelete } from "@/features/catalog/hooks/use-catalog-delete";
 import { FormModal } from "@/components/common/FormModal";
 import { ExportButton } from "@/components/common/export-button";
 import { ClearFiltersButton } from "@/components/common/clear-filters-button";
@@ -33,7 +35,15 @@ export default function AttributesPage() {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [manageAttribute, setManageAttribute] = useState<AttributeListItem | null>(null);
   const [editingAttribute, setEditingAttribute] = useState<AttributeListItem | null>(null);
-  const [deleteId, setDeleteId] = useState<string | null>(null);
+
+  const del = useCatalogDelete({
+    endpoint: "/api/admin/attributes/bulk-delete",
+    itemLabel: "Attribute",
+    pluralLabel: "Attributes",
+    onDeleted: () => {
+      refetch();
+    },
+  });
 
   const { data, isLoading, error, refetch } = useAdminAttributes({
     page,
@@ -129,7 +139,7 @@ export default function AttributesPage() {
           <Button variant="ghost" size="icon" onClick={() => setManageAttribute(row.original)}>
             <Settings2 className="h-4 w-4 text-[var(--color-neutral-500)]" />
           </Button>
-          <Button variant="ghost" size="icon" onClick={() => setDeleteId(row.original.id)}>
+          <Button variant="ghost" size="icon" onClick={() => del.openSingleDelete(row.original.id, row.original.name)}>
             <Trash2 className="h-4 w-4 text-[var(--color-error-600)]" />
           </Button>
         </div>
@@ -242,10 +252,20 @@ export default function AttributesPage() {
             </div>
           </div>
 
-          <div className="mt-6 flex-1 min-h-0 flex flex-col">
+          <div className="mt-6 flex-1 min-h-0 flex flex-col gap-3">
+            <BulkActionBar
+              selectedCount={del.selectedIds.length}
+              onClear={del.clearSelection}
+              onDelete={del.openBulkDelete}
+              isDeleting={del.isDeleting}
+            />
             <DataTable
               columns={columns}
               data={attributes}
+              selectable
+              getRowId={(r) => r.id}
+              selectedIds={del.selectedIds}
+              onSelectedIdsChange={del.setSelectedIds}
               pageSize={pageSize}
               pageSizeOptions={[10, 20, 30, 50]}
               page={data?.meta?.page ?? page}
@@ -343,26 +363,7 @@ export default function AttributesPage() {
         {liveManageAttribute && <AttributeValuesManager attribute={liveManageAttribute} />}
       </FormModal>
 
-      <ConfirmDialog
-        open={!!deleteId}
-        onClose={() => setDeleteId(null)}
-        onConfirm={async () => {
-          if (deleteId) {
-            try {
-              await deleteMutation.mutateAsync(deleteId);
-              toast.success("Attribute deleted", "The attribute was removed successfully.");
-              setDeleteId(null);
-            } catch (err: any) {
-              toast.error("Failed to delete attribute", err?.message || "Please try again.");
-            }
-          }
-        }}
-        title="Delete Attribute"
-        description="Are you sure you want to delete this attribute? This action cannot be undone."
-        confirmText="Delete"
-        variant="destructive"
-        isLoading={deleteMutation.isPending}
-      />
+      <ConfirmDialog {...del.confirmProps} />
     </div>
   );
 }

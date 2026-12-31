@@ -16,9 +16,8 @@ export interface InventoryFilters {
 export interface InventoryTotals {
   skus: number;
   unitsOnHand: number;
-  unitsReserved: number;
-  /** Units on hand less what carts and open orders have already claimed. */
-  unitsSellable: number;
+  /** Units sold across active non-cancelled/non-returned orders in the period. */
+  unitsSold: number;
   valueAtCost: number;
   valueAtPrice: number;
   /** Cost is only known once a SKU has been received against a purchase. */
@@ -37,8 +36,6 @@ export interface StockRow {
   category: string;
   brand: string;
   onHand: number;
-  reserved: number;
-  sellable: number;
   reorderLevel: number;
   price: number;
   avgCost: number | null;
@@ -114,7 +111,7 @@ export const inventoryReportService = {
         base_price: true,
         avg_cost: true,
         cost_price: true,
-        inventories: { select: { quantity_available: true, quantity_reserved: true, reorderLevel: true } },
+        inventories: { select: { quantity_available: true, reorderLevel: true } },
         variant: {
           select: {
             style: { select: { name: true, product: { select: { categoryId: true, brand: { select: { name: true } } } } } },
@@ -144,7 +141,6 @@ export const inventoryReportService = {
     const rows: StockRow[] = skus.map((s) => {
       const inv = s.inventories;
       const onHand = inv?.quantity_available ?? 0;
-      const reserved = inv?.quantity_reserved ?? 0;
       const reorderLevel = inv?.reorderLevel ?? 0;
       const price = num(s.base_price);
       const avgCost = s.avg_cost != null ? num(s.avg_cost) : s.cost_price != null ? num(s.cost_price) : null;
@@ -159,8 +155,6 @@ export const inventoryReportService = {
         category: (categoryId != null ? categoryNames.get(String(categoryId)) : null) ?? "Uncategorised",
         brand: style?.product?.brand?.name ?? "No brand",
         onHand,
-        reserved,
-        sellable: onHand - reserved,
         reorderLevel,
         price,
         avgCost,
@@ -198,8 +192,7 @@ export const inventoryReportService = {
       totals: {
         skus: rows.length,
         unitsOnHand: rows.reduce((s, r) => s + r.onHand, 0),
-        unitsReserved: rows.reduce((s, r) => s + r.reserved, 0),
-        unitsSellable: rows.reduce((s, r) => s + r.sellable, 0),
+        unitsSold: rows.reduce((s, r) => s + r.soldInRange, 0),
         valueAtCost: round2(costed.reduce((s, r) => s + (r.valueAtCost ?? 0), 0)),
         valueAtPrice: round2(rows.reduce((s, r) => s + r.valueAtPrice, 0)),
         costedSkus: costed.length,

@@ -19,7 +19,6 @@ export const variantUnitPriceInclude = Prisma.validator<Prisma.VariantUnitPriceI
     select: {
       id: true,
       quantity_available: true,
-      quantity_reserved: true,
     },
   },
   attribute_value: {

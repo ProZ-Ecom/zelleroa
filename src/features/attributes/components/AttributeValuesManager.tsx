@@ -33,7 +33,18 @@ function AttributeValuesManager({ attribute }: AttributeValuesManagerProps) {
 
   const handleAdd = () => {
     const value = draft.trim();
-    if (!value) return;
+    if (!value) {
+      setFormError(isColor ? "Please enter a color name" : "Please enter a value name");
+      return;
+    }
+    if (
+      attribute.values.some(
+        (existing) => existing.value.trim().toLowerCase() === value.toLowerCase()
+      )
+    ) {
+      setFormError(`"${value}" already exists`);
+      return;
+    }
     if (isColor && !HEX_COLOR_REGEX.test(draftColorHex)) {
       setFormError("Enter a valid color code, e.g. #000000");
       return;
@@ -71,7 +82,11 @@ function AttributeValuesManager({ attribute }: AttributeValuesManagerProps) {
   };
 
   const saveEdit = () => {
-    if (!editingId || !editDraft.trim()) return;
+    if (!editingId) return;
+    if (!editDraft.trim()) {
+      setFormError(isColor ? "Please enter a color name" : "Please enter a value name");
+      return;
+    }
     if (isColor && !HEX_COLOR_REGEX.test(editColorHex)) {
       setFormError("Enter a valid color code, e.g. #000000");
       return;
@@ -108,55 +123,66 @@ function AttributeValuesManager({ attribute }: AttributeValuesManagerProps) {
         )}
       </p>
 
-      {formError && <p className="text-xs font-medium text-error-600">{formError}</p>}
-
-      <div className="flex gap-2">
-        <input
-          type="text"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              handleAdd();
-            }
-          }}
-          placeholder={isColor ? "e.g. Navy Blue" : "e.g. Cotton"}
-          className="flex-1 min-w-0 rounded-lg border border-neutral-200 px-3 py-2 text-sm outline-none focus:border-secondary-600 focus:ring-2 focus:ring-secondary-600/20"
-        />
-        {isColor && (
-          <>
-            <input
-              type="color"
-              value={draftColorHex}
-              onChange={(e) => setDraftColorHex(e.target.value)}
-              title="Color swatch"
-              className="h-[38px] w-10 shrink-0 cursor-pointer rounded-lg border border-neutral-200 p-1"
-            />
-            <input
-              type="text"
-              value={draftColorHex}
-              onChange={(e) => setDraftColorHex(e.target.value)}
-              placeholder="#000000"
-              title="Color hex code"
-              className="w-24 shrink-0 rounded-lg border border-neutral-200 px-2 py-2 text-sm font-mono outline-none focus:border-secondary-600 focus:ring-2 focus:ring-secondary-600/20"
-            />
-            <ColorImagePicker
-              imageUrl={draftImageUrl}
-              onChange={setDraftImageUrl}
-              disabled={addMutation.isPending}
-            />
-          </>
-        )}
-        <button
-          type="button"
-          onClick={handleAdd}
-          disabled={addMutation.isPending}
-          className="inline-flex items-center gap-1 rounded-lg bg-secondary-600 px-3 py-2 text-sm font-medium text-white hover:bg-secondary-700 disabled:opacity-50"
-        >
-          <Plus className="h-4 w-4" />
-          Add
-        </button>
+      <div>
+        <label className="block text-xs font-semibold text-neutral-800 mb-1.5">
+          {isColor ? "Color Name" : "Value Name"} <span className="text-red-500">*</span>
+        </label>
+        <div className="flex gap-2">
+          <input
+            type="text"
+            value={draft}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              if (formError) setFormError(null);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                handleAdd();
+              }
+            }}
+            placeholder={isColor ? "e.g. Navy Blue" : "e.g. Cotton"}
+            className={`flex-1 min-w-0 rounded-lg border px-3 py-2 text-sm outline-none ${
+              formError && !editingId
+                ? "border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20"
+                : "border-neutral-200 focus:border-secondary-600 focus:ring-2 focus:ring-secondary-600/20"
+            }`}
+          />
+          {isColor && (
+            <>
+              <input
+                type="color"
+                value={draftColorHex}
+                onChange={(e) => setDraftColorHex(e.target.value)}
+                title="Color swatch"
+                className="h-[38px] w-10 shrink-0 cursor-pointer rounded-lg border border-neutral-200 p-1"
+              />
+              <input
+                type="text"
+                value={draftColorHex}
+                onChange={(e) => setDraftColorHex(e.target.value)}
+                placeholder="#000000"
+                title="Color hex code"
+                className="w-24 shrink-0 rounded-lg border border-neutral-200 px-2 py-2 text-sm font-mono outline-none focus:border-secondary-600 focus:ring-2 focus:ring-secondary-600/20"
+              />
+              <ColorImagePicker
+                imageUrl={draftImageUrl}
+                onChange={setDraftImageUrl}
+                disabled={addMutation.isPending}
+              />
+            </>
+          )}
+          <button
+            type="button"
+            onClick={handleAdd}
+            disabled={addMutation.isPending}
+            className="inline-flex items-center gap-1 rounded-lg bg-secondary-600 px-3 py-2 text-sm font-medium text-white hover:bg-secondary-700 disabled:opacity-50"
+          >
+            <Plus className="h-4 w-4" />
+            Add
+          </button>
+        </div>
+        {formError && <p className="mt-1.5 text-xs font-medium text-red-500">{formError}</p>}
       </div>
 
       <div className="max-h-64 overflow-y-auto rounded-lg border border-neutral-200 divide-y divide-neutral-100">

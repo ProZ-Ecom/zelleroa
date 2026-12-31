@@ -5,7 +5,7 @@ import type { Prisma } from "@/generated/prisma";
 import type { StockSheetFilters } from "../validations/purchase.schema";
 
 /** Beyond this the file stops being something an admin can work through by hand. */
-const MAX_ROWS = 5000;
+const MAX_ROWS = 100;
 
 /**
  * Columns the admin fills in. Everything to the left of these is reference data

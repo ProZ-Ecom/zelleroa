@@ -35,12 +35,14 @@ export async function getAdminProducts(
   if (p?.categoryId) body.categoryId = String(p.categoryId);
   if (p?.brandId) body.brandId = String(p.brandId);
   if (p?.hsnCodeId) body.hsnCodeId = String(p.hsnCodeId);
-  if (p?.vegType) body.vegType = p.vegType;
   if (p?.isFeatured !== undefined && p?.isFeatured !== null) {
     body.isFeatured = Boolean(p.isFeatured);
   }
   if (p?.status !== undefined && p?.status !== null) {
     body.status = Boolean(p.status);
+  }
+  if (p?.missingImage !== undefined && p?.missingImage !== null) {
+    body.missingImage = Boolean(p.missingImage);
   }
   if (p?.sortBy) body.sortBy = String(p.sortBy);
   if (p?.sortOrder) body.sortOrder = String(p.sortOrder);

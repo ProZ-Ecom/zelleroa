@@ -8,6 +8,7 @@ import {
   getCustomerCategories,
   getCustomerCategory,
   getCategoryTree,
+  getAdminCategoriesCount,
 } from "../api/get-categories";
 import type {
   GetCategoriesParams,
@@ -69,11 +70,23 @@ export function useCategories(
     queryParams.parentId = params.parentId;
   }
 
+  if (params?.missingImage !== undefined) {
+    queryParams.missingImage = params.missingImage;
+  }
+
   return useQuery({
     queryKey: categoryKeys.list(queryParams),
     queryFn: () => getCategories(queryParams),
     placeholderData: keepPreviousData,
     enabled: options?.enabled,
+  });
+}
+
+export function useCategoriesCount(params?: { search?: string }) {
+  return useQuery({
+    queryKey: [...categoryKeys.all, "count", params ?? {}],
+    queryFn: () => getAdminCategoriesCount(params),
+    placeholderData: keepPreviousData,
   });
 }
 

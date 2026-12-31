@@ -760,6 +760,7 @@ function AdminVariantDetailsContent() {
       >
         <VariantForm
           initialData={{
+            styleId: variant.styleId,
             variantName: variant.variantName,
             slug: variant.slug || "",
             priceAdjustment: variant.priceAdjustment ?? 0,

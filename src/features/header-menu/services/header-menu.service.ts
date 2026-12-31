@@ -6,11 +6,11 @@ import { categoryService, flattenTree } from "@/features/categories/services/cat
 import { userRepository } from "@/features/users/repositories/user.repository";
 import type { Prisma } from "@/generated/prisma";
 import {
-  AdminHeaderMenuItemResponse,
-  GetAdminHeaderMenuParams,
-  HeaderMenuGender,
-  HeaderNavItem,
   MAX_HEADER_MENU_ITEMS,
+  type AdminHeaderMenuItemResponse,
+  type GetAdminHeaderMenuParams,
+  type HeaderMenuGender,
+  type HeaderNavItem,
 } from "../types";
 import type {
   CreateAdminHeaderMenuItemInput,
@@ -82,15 +82,16 @@ async function resolveCategoryInternalId(publicId: string): Promise<bigint | nul
 }
 
 async function resolveCategoryInternalIds(publicIds: string[]): Promise<bigint[]> {
-  return Promise.all(
+  const resolved = await Promise.all(
     publicIds.map(async (publicId) => {
-      const resolved = await resolveCategoryInternalId(publicId);
-      if (!resolved) {
+      const id = await resolveCategoryInternalId(publicId);
+      if (!id) {
         throw ApiError.badRequest(`Category not found: ${publicId}`);
       }
-      return resolved;
+      return id;
     })
   );
+  return Array.from(new Set(resolved));
 }
 
 /** Same as resolveCategoryInternalIds but drops ids that no longer resolve instead of throwing.
@@ -98,7 +99,7 @@ async function resolveCategoryInternalIds(publicIds: string[]): Promise<bigint[]
  * after being linked, not something the admin actively chose. */
 async function resolveCategoryInternalIdsLenient(publicIds: string[]): Promise<bigint[]> {
   const resolved = await Promise.all(publicIds.map((publicId) => resolveCategoryInternalId(publicId)));
-  return resolved.filter((id): id is bigint => id !== null);
+  return Array.from(new Set(resolved.filter((id): id is bigint => id !== null)));
 }
 
 /** Tag public ids are the numeric primary key as a string. Inactive tags stay linkable; the storefront hides them. */
@@ -107,14 +108,15 @@ async function resolveTagInternalIds(publicIds: string[]): Promise<bigint[]> {
   if (numeric.length !== publicIds.length) {
     throw ApiError.badRequest("Invalid tag id");
   }
+  const uniqueNumeric = Array.from(new Set(numeric));
   const found = await db.product_tags.findMany({
-    where: { id: { in: numeric } },
+    where: { id: { in: uniqueNumeric } },
     select: { id: true },
   });
-  if (found.length !== numeric.length) {
+  if (found.length !== uniqueNumeric.length) {
     throw ApiError.badRequest("One or more selected tags no longer exist");
   }
-  return numeric;
+  return uniqueNumeric;
 }
 
 async function getAdminInternalId(email?: string): Promise<bigint | null> {
@@ -141,6 +143,79 @@ function assertSingleTarget(categoryCount: number, tagCount: number, hasLink: bo
   }
 }
 
+function normalizeLinkKey(raw?: string | null): string | null {
+  const trimmed = raw?.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith("/")) {
+    const [path, query] = trimmed.split("?");
+    const cleanPath = path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path;
+    return query !== undefined ? `${cleanPath.toLowerCase()}?${query}` : cleanPath.toLowerCase();
+  }
+  return trimmed;
+}
+
+function normalizeGenderKey(gender: unknown): string {
+  const sanitized = sanitizeHeaderGender(gender);
+  return sanitized && sanitized !== "not_applicable" ? sanitized : "";
+}
+
+function toSortedIdKey(ids: bigint[]): string {
+  return Array.from(new Set(ids)).map(String).sort().join(",");
+}
+
+async function assertNoDuplicateMenuItem(params: {
+  label: string;
+  link: string | null;
+  gender: HeaderMenuGender | null;
+  categoryIds: bigint[];
+  tagIds: bigint[];
+  excludeInternalId?: bigint;
+}) {
+  const existingItems = await headerMenuRepository.findNonDeletedForDuplicateCheck(
+    params.excludeInternalId
+  );
+
+  const trimmedLabel = params.label.trim();
+  const labelKey = trimmedLabel.toLowerCase();
+  const linkKey = normalizeLinkKey(params.link);
+  const genderKey = normalizeGenderKey(params.gender);
+  const categoryKey = params.categoryIds.length > 0 ? toSortedIdKey(params.categoryIds) : "";
+  const tagKey = params.tagIds.length > 0 ? toSortedIdKey(params.tagIds) : "";
+
+  for (const existing of existingItems) {
+    if (existing.label.trim().toLowerCase() === labelKey) {
+      throw ApiError.conflict(`A header menu item named "${trimmedLabel}" already exists`);
+    }
+
+    if (linkKey && normalizeLinkKey(existing.link) === linkKey) {
+      throw ApiError.conflict(
+        `A header menu item linking to "${params.link!.trim()}" already exists`
+      );
+    }
+
+    const existingGenderKey = normalizeGenderKey(existing.gender);
+    if (
+      categoryKey &&
+      existingGenderKey === genderKey &&
+      toSortedIdKey(existing.categories.map((c) => c.categoryId)) === categoryKey
+    ) {
+      throw ApiError.conflict(
+        `A header menu item ("${existing.label}") already uses these categories for this audience`
+      );
+    }
+
+    if (
+      tagKey &&
+      existingGenderKey === genderKey &&
+      toSortedIdKey(existing.tags.map((t) => t.tagId)) === tagKey
+    ) {
+      throw ApiError.conflict(
+        `A header menu item ("${existing.label}") already uses these tags for this audience`
+      );
+    }
+  }
+}
+
 export const headerMenuService = {
   async createAdminHeaderMenuItem(
     data: CreateAdminHeaderMenuItemInput,
@@ -161,6 +236,13 @@ export const headerMenuService = {
       tagInternalIds.length,
       Boolean(data.link?.trim())
     );
+    await assertNoDuplicateMenuItem({
+      label: data.label,
+      link: data.link ?? null,
+      gender: data.gender ?? null,
+      categoryIds: categoryInternalIds,
+      tagIds: tagInternalIds,
+    });
 
     const created = await headerMenuRepository.create(
       {
@@ -237,11 +319,22 @@ export const headerMenuService = {
       data.tagIds !== undefined ? await resolveTagInternalIds(data.tagIds) : undefined;
 
     const nextLink = data.link !== undefined ? data.link : existing.link;
+    const nextCategoryIds =
+      categoryInternalIds ?? existing.categories.map((join) => join.categoryId);
+    const nextTagIds = tagInternalIds ?? existing.tags.map((join) => join.tagId);
     assertSingleTarget(
-      categoryInternalIds?.length ?? existing.categories.length,
-      tagInternalIds?.length ?? existing.tags.length,
+      nextCategoryIds.length,
+      nextTagIds.length,
       Boolean(nextLink?.trim())
     );
+    await assertNoDuplicateMenuItem({
+      label: data.label !== undefined ? data.label : existing.label,
+      link: nextLink ?? null,
+      gender: data.gender !== undefined ? data.gender : sanitizeHeaderGender(existing.gender),
+      categoryIds: nextCategoryIds,
+      tagIds: nextTagIds,
+      excludeInternalId: existing.id,
+    });
 
     const updated = await headerMenuRepository.updateByUuid(
       uuid,

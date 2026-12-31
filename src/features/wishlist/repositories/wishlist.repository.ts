@@ -47,7 +47,6 @@ export const wishlistItemInclude = Prisma.validator<Prisma.WishlistItemInclude>(
       inventories: {
         select: {
           quantity_available: true,
-          quantity_reserved: true,
         },
       },
       product_units: {
@@ -128,9 +127,7 @@ export function formatWishlistItem(
     (!style || (Boolean(style.isActive) && style.deleted_at === null));
 
   const inv = unitPrice.inventories;
-  const stockAvailable = inv
-    ? Math.max(0, (inv.quantity_available ?? 0) - (inv.quantity_reserved ?? 0))
-    : 0;
+  const stockAvailable = inv ? Math.max(0, inv.quantity_available ?? 0) : 0;
 
   const isOutOfStock =
     Boolean(variant.out_of_stock) ||

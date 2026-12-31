@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { PolicyLayout } from "@/components/storefront/policy/PolicyLayout";
+import { PolicyLayout, PolicyContactCard } from "@/components/storefront/policy/PolicyLayout";
 import { FileText } from "lucide-react";
 import { constructMetadata } from "@/lib/seo";
 
@@ -381,18 +381,11 @@ export default function TermsAndConditionsPage() {
         <p className="text-neutral-700 leading-relaxed">
           If you have questions regarding these Terms &amp; Conditions, please contact us through the contact details provided on the Zellora website.
         </p>
-        <div className="rounded-xl border border-[var(--theme-border,#EBE0D0)] bg-[var(--theme-surface-alt,#FCF7EE)] p-5 mt-4 space-y-2">
-          <p className="font-semibold text-neutral-900">Zellora</p>
-          <p className="text-sm text-neutral-700">
-            <strong>Email:</strong> [Insert official email address]
-          </p>
-          <p className="text-sm text-neutral-700">
-            <strong>Phone:</strong> [Insert official phone number]
-          </p>
-          <p className="text-sm text-neutral-700">
+        <PolicyContactCard>
+          {/* <p className="text-sm text-neutral-700">
             <strong>Business Address:</strong> [Insert registered/business address]
-          </p>
-        </div>
+          </p> */}
+        </PolicyContactCard>
       </section>
     </PolicyLayout>
   );

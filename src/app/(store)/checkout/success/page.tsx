@@ -13,11 +13,13 @@ import {
   CreditCard,
   Sparkles,
   Phone,
+  Mail,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatDateTime, formatPrice } from "@/lib/utils";
 import { formatPhone } from "@/lib/utils/format-phone";
 import { useCustomerOrderDetail } from "@/features/customers/hooks/use-customer-orders";
+import { ORDER_CARE_EMAIL, buildOrderCareMailto } from "@/constants/storefront";
 
 function SuccessSkeleton() {
   return (
@@ -224,6 +226,31 @@ function SuccessContent() {
             </div>
           )}
         </div>
+      </div>
+
+      {/* Order Support Note */}
+      <div className="mb-6 rounded-xl border border-theme-border bg-theme-surface-alt/70 px-4 py-3 flex items-start sm:items-center gap-2.5 text-xs text-theme-text-subtle">
+        <Mail className="h-4 w-4 text-theme-primary shrink-0 mt-0.5 sm:mt-0" />
+        <p className="leading-relaxed">
+          Questions about delivery or this order? Email our Order Care team at{" "}
+          <a
+            href={buildOrderCareMailto(order?.orderNumber || orderNumberParam || null)}
+            className="font-semibold text-theme-primary hover:underline break-all"
+          >
+            {ORDER_CARE_EMAIL}
+          </a>
+          {displayOrderNumber && displayOrderNumber !== "Order Placed" ? (
+            <span>
+              {" "}with Order ID{" "}
+              <span className="font-mono font-semibold text-theme-text-primary">
+                #{displayOrderNumber.replace(/^#/, "")}
+              </span>
+              .
+            </span>
+          ) : (
+            "."
+          )}
+        </p>
       </div>
 
       {/* Navigation Actions */}

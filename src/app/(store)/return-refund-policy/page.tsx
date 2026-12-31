@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { PolicyLayout } from "@/components/storefront/policy/PolicyLayout";
+import { PolicyLayout, PolicyOrderCareCallout } from "@/components/storefront/policy/PolicyLayout";
 import { RotateCcw, Clock, Video } from "lucide-react";
 import { constructMetadata } from "@/lib/seo";
 
@@ -162,6 +162,11 @@ export default function ReturnRefundPolicyPage() {
           All return requests are subject to verification. Zellora reserves the right to reject requests that do not meet the above conditions or where the required unboxing video is not provided.
         </p>
       </section>
+
+      <PolicyOrderCareCallout
+        title="Return & Replacement Queries"
+        description="To share your return courier receipt, tracking number, or get assistance with a return, replacement, or refund, please email our Order Care team with your Order ID at"
+      />
     </PolicyLayout>
   );
 }

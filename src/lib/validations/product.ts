@@ -2,7 +2,7 @@ import { z } from "zod";
 
 export const productSchema = z.object({
   name: z.string().min(1, "Product name is required"),
-  slug: z.string().min(1, "Slug is required"),
+  slug: z.string().min(1, "Product code is required"),
   description: z.string().optional(),
   shortDescription: z.string().optional(),
   categoryId: z.number().int().positive("Category is required"),
@@ -32,7 +32,7 @@ export const productVariantSchema = z.object({
 
 export const categorySchema = z.object({
   name: z.string().min(1, "Category name is required"),
-  slug: z.string().min(1, "Slug is required"),
+  slug: z.string().min(1, "Product code is required"),
   description: z.string().optional(),
   image: z.string().optional(),
   parentId: z.number().int().positive().optional().nullable(),
@@ -49,7 +49,7 @@ export const categorySchema = z.object({
 
 export const brandSchema = z.object({
   name: z.string().min(1, "Brand name is required"),
-  slug: z.string().min(1, "Slug is required"),
+  slug: z.string().min(1, "Product code is required"),
   description: z.string().optional(),
   logo: z.string().optional(),
   isActive: z.boolean().default(true),

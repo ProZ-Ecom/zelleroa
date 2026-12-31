@@ -26,6 +26,7 @@ export function useAdminBulkOrderDetail(uuid?: string | null) {
     queryKey: adminBulkOrderKeys.detail(uuid || ""),
     queryFn: () => getAdminBulkOrderDetail(uuid!),
     enabled: Boolean(uuid && uuid.trim().length > 0),
-    staleTime: 10 * 1000,
+    staleTime: 0,
+    refetchOnMount: "always",
   });
 }

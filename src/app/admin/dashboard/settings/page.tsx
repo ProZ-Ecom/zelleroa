@@ -9,7 +9,7 @@ export default function AdminSettingsPage() {
     <div className="space-y-6">
       <AdminPageHeader
         title="Settings"
-        description="Manage company profile, contact information, branding, and tax compliance details"
+        description="Manage company profile, contact information, and tax compliance details"
         breadcrumbs={[
           { label: "Dashboard", href: "/admin/dashboard" },
           { label: "Settings" },

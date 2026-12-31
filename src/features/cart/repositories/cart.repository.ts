@@ -2,7 +2,28 @@ import crypto from "crypto";
 import { db } from "@/lib/db/prisma";
 import { Prisma } from "@/generated/prisma";
 import { ApiError } from "@/lib/api/api-error";
-import { reservationService } from "@/features/inventory/services/reservation.service";
+
+async function assertStockAvailable(
+  tx: Prisma.TransactionClient,
+  variantUnitPriceId: bigint,
+  quantity: number
+): Promise<void> {
+  if (quantity <= 0) return;
+
+  const inventory = await tx.inventory.findUnique({
+    where: { variantUnitPriceId },
+    select: { quantity_available: true },
+  });
+
+  const available = inventory?.quantity_available ?? 0;
+  if (quantity > available) {
+    throw ApiError.badRequest(
+      available <= 0
+        ? "This colour and size combination is out of stock"
+        : `Only ${Math.max(0, available)} left in stock`
+    );
+  }
+}
 
 /** A cart belongs either to a real customer or, before checkout, to an anonymous browser session. */
 export type CartOwner = { userId: bigint } | { sessionId: string };
@@ -189,11 +210,7 @@ export const cartRepository = {
           : params.quantity;
 
         if (params.variantUnitPriceId) {
-          await reservationService.checkAndReserve(tx, {
-            variantUnitPriceId: params.variantUnitPriceId,
-            cartId: cart.id,
-            quantity: newQuantity,
-          });
+          await assertStockAvailable(tx, params.variantUnitPriceId, newQuantity);
         }
 
         await tx.cartItem.update({
@@ -208,11 +225,7 @@ export const cartRepository = {
         });
       } else {
         if (params.variantUnitPriceId) {
-          await reservationService.checkAndReserve(tx, {
-            variantUnitPriceId: params.variantUnitPriceId,
-            cartId: cart.id,
-            quantity: params.quantity,
-          });
+          await assertStockAvailable(tx, params.variantUnitPriceId, params.quantity);
         }
 
         // Create new item
@@ -314,11 +327,7 @@ export const cartRepository = {
       if (!item) return null;
 
       if (item.variant_unit_price) {
-        await reservationService.checkAndReserve(tx, {
-          variantUnitPriceId: item.variant_unit_price.id,
-          cartId: cart.id,
-          quantity: params.quantity,
-        });
+        await assertStockAvailable(tx, item.variant_unit_price.id, params.quantity);
       }
 
       const price =
@@ -383,14 +392,6 @@ export const cartRepository = {
 
       if (!item) return null;
 
-      if (item.variantUnitPriceId) {
-        await reservationService.checkAndReserve(tx, {
-          variantUnitPriceId: item.variantUnitPriceId,
-          cartId: cart.id,
-          quantity: 0,
-        });
-      }
-
       await tx.cartItem.update({
         where: { id: item.id },
         data: {
@@ -416,6 +417,135 @@ export const cartRepository = {
     });
   },
 
+  /** Atomically saves a cart item to the customer's wishlist and removes it from cart. */
+  async moveCartItemToWishlist(params: {
+    userId: bigint;
+    identifier: string;
+    userInternalId: bigint;
+  }) {
+    return db.$transaction(async (tx) => {
+      const cart = await tx.cart.findFirst({
+        where: {
+          userId: params.userId,
+          status: "active",
+          is_active: true,
+        },
+      });
+
+      if (!cart) return null;
+
+      const item = await tx.cartItem.findFirst({
+        where: {
+          cartId: cart.id,
+          is_active: true,
+          OR: [
+            { uuid: params.identifier },
+            { variant_unit_price: { uuid: params.identifier } },
+            { variant_unit_price: { variant: { uuid: params.identifier } } },
+          ],
+        },
+        include: {
+          product: { select: { id: true, deleted_at: true } },
+          variant_unit_price: {
+            select: {
+              id: true,
+              uuid: true,
+              deleted_at: true,
+              variant_id: true,
+              variant: {
+                select: {
+                  id: true,
+                  deleted_at: true,
+                  styleId: true,
+                },
+              },
+            },
+          },
+        },
+      });
+
+      if (!item) return null;
+
+      const unitPrice = item.variant_unit_price;
+      const variant = unitPrice?.variant;
+      if (
+        !unitPrice ||
+        unitPrice.deleted_at !== null ||
+        !item.product ||
+        item.product.deleted_at !== null ||
+        (variant && variant.deleted_at !== null)
+      ) {
+        throw ApiError.badRequest("Product variant is unavailable");
+      }
+
+      const existingWishlist = await tx.wishlistItem.findFirst({
+        where: {
+          userId: params.userId,
+          productId: item.product.id,
+          ...(unitPrice.variant_id ? { variantId: unitPrice.variant_id } : {}),
+        },
+      });
+
+      const resolvedStyleId = item.styleId ?? variant?.styleId ?? null;
+
+      if (existingWishlist) {
+        await tx.wishlistItem.update({
+          where: { id: existingWishlist.id },
+          data: {
+            is_active: true,
+            styleId: resolvedStyleId ?? existingWishlist.styleId,
+            variantId: unitPrice.variant_id ?? existingWishlist.variantId,
+            variant_unit_price_id: unitPrice.id,
+            updated_at: new Date(),
+            updated_by: params.userInternalId,
+          },
+        });
+      } else {
+        await tx.wishlistItem.create({
+          data: {
+            uuid: crypto.randomUUID(),
+            userId: params.userId,
+            productId: item.product.id,
+            styleId: resolvedStyleId,
+            variantId: unitPrice.variant_id,
+            variant_unit_price_id: unitPrice.id,
+            is_active: true,
+            created_by: params.userInternalId,
+            updated_by: params.userInternalId,
+          },
+        });
+      }
+
+      await tx.cartItem.update({
+        where: { id: item.id },
+        data: {
+          is_active: false,
+          updatedAt: new Date(),
+          updated_by: params.userInternalId,
+        },
+      });
+
+      await tx.cart.update({
+        where: { id: cart.id },
+        data: {
+          last_activity_at: new Date(),
+          updatedAt: new Date(),
+          updated_by: params.userInternalId,
+        },
+      });
+
+      const updatedCart = await tx.cart.findUniqueOrThrow({
+        where: { id: cart.id },
+        include: cartInclude,
+      });
+
+      return {
+        cart: updatedCart,
+        movedVariantUnitPriceId: unitPrice.uuid,
+      };
+    });
+  },
+
   async clearCart(params: {
     owner: CartOwner;
     adminOrUserId?: bigint;
@@ -430,8 +560,6 @@ export const cartRepository = {
       });
 
       if (!cart) return true;
-
-      await reservationService.releaseCart(tx, cart.id);
 
       await tx.cartItem.updateMany({
         where: {

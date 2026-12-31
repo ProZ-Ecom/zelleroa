@@ -87,6 +87,20 @@ export const customerCartApi = {
   },
 
   /**
+   * Move item from cart to wishlist
+   * POST /api/customer/cart/items/:variantUuid/move-to-wishlist
+   */
+  async moveToWishlist(
+    variantUuid: string
+  ): Promise<{ cart: CartResponse; movedVariantUnitPriceId: string }> {
+    const response = await apiClient.post<{
+      cart: CartResponse;
+      movedVariantUnitPriceId: string;
+    }>(`/api/customer/cart/items/${variantUuid}/move-to-wishlist`);
+    return response.data!;
+  },
+
+  /**
    * Clear entire cart
    * Postman: DELETE /api/customer/cart
    */

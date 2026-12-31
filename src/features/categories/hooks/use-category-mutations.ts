@@ -11,6 +11,7 @@ export function useCreateCategory() {
     mutationFn: (data: Record<string, unknown>) => createCategory(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: categoryKeys.lists() });
+      queryClient.invalidateQueries({ queryKey: [...categoryKeys.all, "count"] });
     },
   });
 }
@@ -23,6 +24,7 @@ export function useUpdateCategory() {
       updateCategory(id, data),
     onSuccess: (_result, variables) => {
       queryClient.invalidateQueries({ queryKey: categoryKeys.lists() });
+      queryClient.invalidateQueries({ queryKey: [...categoryKeys.all, "count"] });
       queryClient.invalidateQueries({ queryKey: categoryKeys.detail(variables.id) });
     },
   });
@@ -35,6 +37,7 @@ export function useDeleteCategory() {
     mutationFn: (id: number) => deleteCategory(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: categoryKeys.lists() });
+      queryClient.invalidateQueries({ queryKey: [...categoryKeys.all, "count"] });
     },
   });
 }

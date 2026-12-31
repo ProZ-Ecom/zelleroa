@@ -18,5 +18,6 @@ export const POST = createApiHandler(
   {
     requireAuth: false,
     bodySchema: subscribeNewsletterSchema,
+    rateLimit: { limit: 10, windowMs: 60_000 },
   }
 );

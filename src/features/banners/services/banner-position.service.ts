@@ -29,7 +29,7 @@ export const bannerPositionService = {
   ): Promise<BannerPositionDto> {
     const existing = await bannerPositionRepository.findBySlug(input.slug);
     if (existing) {
-      throw ApiError.conflict("A banner position with this slug already exists");
+      throw ApiError.conflict("A banner position with this code already exists");
     }
 
     const userInternalId = await resolveInternalUserId(sessionUserId);
@@ -69,7 +69,7 @@ export const bannerPositionService = {
       );
       if (slugConflict && slugConflict.id !== record.id) {
         throw ApiError.conflict(
-          "A banner position with this slug already exists"
+          "A banner position with this code already exists"
         );
       }
     }

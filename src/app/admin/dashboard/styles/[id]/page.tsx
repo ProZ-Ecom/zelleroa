@@ -124,7 +124,7 @@ export default function AdminStyleDetailsPage() {
               <dd className="text-neutral-800 font-medium">{style.name}</dd>
             </div>
             <div>
-              <dt className="text-xs font-semibold text-neutral-400 uppercase">Slug</dt>
+              <dt className="text-xs font-semibold text-neutral-400 uppercase">Style Code</dt>
               <dd className="text-neutral-800 font-mono">{style.slug}</dd>
             </div>
             <div>
@@ -177,7 +177,6 @@ export default function AdminStyleDetailsPage() {
             sku: style.sku || "",
             shortDescription: style.shortDescription || "",
             description: style.description || "",
-            cookingRecipe: style.cookingRecipe || "",
             basePrice: style.basePrice ?? 0,
             isFeatured: style.isFeatured,
             isNewArrival: style.isNewArrival,
@@ -200,11 +199,6 @@ export default function AdminStyleDetailsPage() {
                   sku: formData.sku || null,
                   shortDescription: formData.shortDescription || null,
                   description: formData.description || null,
-                  ingredients: style.ingredients || null,
-                  isReadyToMix: style.isReadyToMix ?? false,
-                  cookingRecipe: formData.cookingRecipe || null,
-                  shelfLife: style.shelfLife || null,
-                  vegType: style.vegType || "na",
                   basePrice: formData.basePrice ?? 0,
                   isFeatured: formData.isFeatured,
                   isNewArrival: formData.isNewArrival ?? false,

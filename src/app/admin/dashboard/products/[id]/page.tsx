@@ -1389,6 +1389,7 @@ export default function AdminProductDetailsPage() {
       >
         {!newlyCreatedVariant ? (
           <VariantForm
+            initialData={selectedStyleUuid ? { styleId: selectedStyleUuid } : undefined}
             fixedProductId={canonicalProductId}
             fixedProductSlug={product.slug}
             categoryUuid={product.categoryId}
@@ -1399,7 +1400,7 @@ export default function AdminProductDetailsPage() {
               try {
                 const res = await createVariantMutation.mutateAsync({
                   productUuid: canonicalProductId,
-                  styleUuid: styles.length > 1 ? selectedStyleUuid || undefined : undefined,
+                  styleUuid: formData.styleId || selectedStyleUuid || undefined,
                   data: {
                     variantName: formData.variantName,
                     slug: formData.slug,
@@ -1508,6 +1509,7 @@ export default function AdminProductDetailsPage() {
             {editVariantTab === "details" ? (
               <VariantForm
                 initialData={{
+                  styleId: editingVariant.styleId,
                   variantName: editingVariant.variantName,
                   slug: editingVariant.slug || "",
                   priceAdjustment: editingVariant.priceAdjustment ?? 0,
@@ -1667,11 +1669,6 @@ export default function AdminProductDetailsPage() {
                   sku: formData.sku || null,
                   shortDescription: formData.shortDescription || null,
                   description: formData.description || null,
-                  ingredients: null,
-                  isReadyToMix: false,
-                  cookingRecipe: formData.cookingRecipe || null,
-                  shelfLife: null,
-                  vegType: "na",
                   basePrice: formData.basePrice ?? 0,
                   isFeatured: formData.isFeatured,
                   isNewArrival: formData.isNewArrival ?? false,
@@ -1713,7 +1710,6 @@ export default function AdminProductDetailsPage() {
               sku: editingStyle.sku || "",
               shortDescription: editingStyle.shortDescription || "",
               description: editingStyle.description || "",
-              cookingRecipe: editingStyle.cookingRecipe || "",
               basePrice: editingStyle.basePrice ?? 0,
               isFeatured: editingStyle.isFeatured,
               isNewArrival: editingStyle.isNewArrival,
@@ -1737,11 +1733,6 @@ export default function AdminProductDetailsPage() {
                     sku: formData.sku || null,
                     shortDescription: formData.shortDescription || null,
                     description: formData.description || null,
-                    ingredients: editingStyle.ingredients || null,
-                    isReadyToMix: editingStyle.isReadyToMix ?? false,
-                    cookingRecipe: formData.cookingRecipe || null,
-                    shelfLife: editingStyle.shelfLife || null,
-                    vegType: editingStyle.vegType || "na",
                     basePrice: formData.basePrice ?? 0,
                     isFeatured: formData.isFeatured,
                     isNewArrival: formData.isNewArrival ?? false,

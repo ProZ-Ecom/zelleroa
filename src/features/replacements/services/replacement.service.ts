@@ -95,7 +95,7 @@ export const replacementService = {
               isActive: true,
               deleted_at: true,
               attribute_value_id: true,
-              inventories: { select: { quantity_available: true, quantity_reserved: true } },
+              inventories: { select: { quantity_available: true } },
             },
           })
         : item.variantUnitPriceId
@@ -107,7 +107,7 @@ export const replacementService = {
                 isActive: true,
                 deleted_at: true,
                 attribute_value_id: true,
-                inventories: { select: { quantity_available: true, quantity_reserved: true } },
+                inventories: { select: { quantity_available: true } },
               },
             })
           : null;
@@ -115,8 +115,7 @@ export const replacementService = {
       if (!target || !target.isActive || target.deleted_at) {
         throw ApiError.badRequest(`The selected replacement size for '${item.product_name_snapshot}' is not available`);
       }
-      const available =
-        (target.inventories?.quantity_available ?? 0) - (target.inventories?.quantity_reserved ?? 0);
+      const available = Math.max(0, target.inventories?.quantity_available ?? 0);
       if (available < line.quantity) {
         throw ApiError.badRequest(`The selected replacement size for '${item.product_name_snapshot}' is out of stock`);
       }

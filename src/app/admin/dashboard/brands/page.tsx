@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import Image from "next/image";
 import { useBrands, useCreateBrand, useUpdateBrand, useDeleteBrand } from "@/features/brands/hooks";
+import { createBrand } from "@/features/brands/api/get-brands";
 import { DataTable } from "@/components/admin/data-table/DataTable";
 import { AdminPageHeader, AdminContent } from "@/components/admin/AdminPageHeader";
 // import { AdminBreadcrumb } from "@/components/admin/AdminBreadcrumb";
@@ -14,6 +15,8 @@ import { ExcelImportDialog } from "@/components/common/ExcelImportDialog";
 import { createAdminBrandSchema } from "@/features/brands/validations/admin-brand.schema";
 // import { Badge } from "@/components/ui/badge";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { BulkActionBar } from "@/components/admin/BulkActionBar";
+import { useCatalogDelete } from "@/features/catalog/hooks/use-catalog-delete";
 import { FormModal } from "@/components/common/FormModal";
 import { ExportButton } from "@/components/common/export-button";
 import { exportDataToCsv } from "@/lib/export-csv";
@@ -32,7 +35,6 @@ export default function AdminBrandsPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  const [deleteId, setDeleteId] = useState<string | null>(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
@@ -46,9 +48,17 @@ export default function AdminBrandsPage() {
 
   const createMutation = useCreateBrand();
   const updateMutation = useUpdateBrand();
-  const deleteMutation = useDeleteBrand();
 
   const brands = data?.data ?? [];
+
+  const del = useCatalogDelete({
+    endpoint: "/api/admin/brands/bulk-delete",
+    itemLabel: "Brand",
+    pluralLabel: "Brands",
+    onDeleted: () => {
+      refetch();
+    },
+  });
 
   const columns: ColumnDef<BrandListItem, unknown>[] = [
   // {
@@ -139,7 +149,7 @@ export default function AdminBrandsPage() {
         <Button
           variant="ghost"
           size="icon"
-          onClick={() => setDeleteId(row.original.uuid)}
+          onClick={() => del.openSingleDelete(row.original.uuid, row.original.name)}
         >
           <Trash2 className="h-4 w-4 text-[var(--color-error-600)]" />
         </Button>
@@ -267,10 +277,20 @@ export default function AdminBrandsPage() {
           </div>
 
           {/* Table */}
-          <div className="mt-6 flex-1 min-h-0 flex flex-col">
+          <div className="mt-6 flex-1 min-h-0 flex flex-col gap-3">
+            <BulkActionBar
+              selectedCount={del.selectedIds.length}
+              onClear={del.clearSelection}
+              onDelete={del.openBulkDelete}
+              isDeleting={del.isDeleting}
+            />
             <DataTable
               columns={columns}
               data={brands}
+              selectable
+              getRowId={(r) => r.uuid}
+              selectedIds={del.selectedIds}
+              onSelectedIdsChange={del.setSelectedIds}
               pageSize={pageSize}
               pageSizeOptions={[10, 20, 30, 50]}
               page={data?.meta?.page ?? page}
@@ -301,7 +321,7 @@ export default function AdminBrandsPage() {
           slug: formatSlug(String(row.slug ?? row.name ?? "")),
         })}
         schema={createAdminBrandSchema}
-        createRow={(payload) => createMutation.mutateAsync(payload)}
+        createRow={(payload) => createBrand(payload)}
         onImported={() => refetch()}
       />
 
@@ -370,26 +390,7 @@ export default function AdminBrandsPage() {
         )}
       </FormModal>
 
-      <ConfirmDialog
-        open={!!deleteId}
-        onClose={() => setDeleteId(null)}
-        onConfirm={() => {
-          if (deleteId) {
-            deleteMutation.mutate(deleteId, {
-              onSuccess: () => {
-                toast.success("Brand deleted", "The brand has been removed.");
-                setDeleteId(null);
-                refetch();
-              },
-            });
-          }
-        }}
-        title="Delete Brand"
-        description="Are you sure you want to delete this brand? This action cannot be undone."
-        confirmText="Delete"
-        variant="destructive"
-        isLoading={deleteMutation.isPending}
-      />
+      <ConfirmDialog {...del.confirmProps} />
     </div>
   );
 }
