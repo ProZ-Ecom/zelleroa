@@ -15,6 +15,11 @@ import type { GetUserParams, CreateUserInput, UpdateUserInput } from "../types";
 import type { RegisterInput } from "../validations/user.schema";
 import { customerAssignmentService } from "@/features/agents/services/customer-assignment.service";
 import { REFERRAL_AGENT_COOKIE } from "@/lib/referral/cookie";
+import {
+  inferOrderPaymentMethod,
+  resolveDeliveredAt,
+} from "@/features/orders/repositories/order.repository";
+import { formatStoreDate, getReturnWindow } from "@/features/returns/lib/policy";
 
 type UserLifecycleAction = "delete" | "deactivate" | "ban";
 
@@ -109,6 +114,55 @@ async function assertUserLifecycleAllowed(userId: bigint, action: UserLifecycleA
     throw ApiError.badRequest(
       `Can't ${actionLabel} this user while order ${activeOrder.orderNumber} is in progress.`
     );
+  }
+
+  const deliveredOrders = await db.order.findMany({
+    where: { userId, order_status: "delivered" },
+    select: {
+      orderNumber: true,
+      order_status: true,
+      payment_status: true,
+      delivered_at: true,
+      updatedAt: true,
+      bank_account_holder: true,
+      notes: true,
+      order_source: true,
+      order_status_history: {
+        where: { status: "delivered" },
+        select: { status: true, note: true, created_at: true },
+      },
+      payments: {
+        select: {
+          status: true,
+          payment_methods: { select: { code: true } },
+        },
+      },
+    },
+  });
+
+  for (const order of deliveredOrders) {
+    const paymentMethod = inferOrderPaymentMethod(order);
+    if (
+      paymentMethod === "COD" &&
+      !["paid", "refunded", "partial_refund"].includes(order.payment_status)
+    ) {
+      throw ApiError.badRequest(
+        `Can't ${actionLabel} this user while COD payment for delivered order ${order.orderNumber} is still pending.`
+      );
+    }
+
+    const returnWindow = getReturnWindow(
+      order.order_status,
+      resolveDeliveredAt(order)
+    );
+    if (returnWindow.eligible) {
+      const deadline = returnWindow.deadline
+        ? ` until ${formatStoreDate(returnWindow.deadline)}`
+        : "";
+      throw ApiError.badRequest(
+        `Can't ${actionLabel} this user while the return period for order ${order.orderNumber} is open${deadline}.`
+      );
+    }
   }
 
   const activeReturn = await db.return_requests.findFirst({
