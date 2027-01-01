@@ -94,7 +94,7 @@ export function TrendingNow() {
             </p>
           </div>
 
-          <div ref={categoryBarRef} className="relative flex w-full min-w-0 justify-end xl:w-auto xl:flex-1">
+          <div ref={categoryBarRef} className="relative flex w-full min-w-0 justify-end overflow-hidden xl:w-auto xl:flex-1">
             <div
               aria-hidden="true"
               className="pointer-events-none absolute left-0 top-0 flex w-max gap-2 whitespace-nowrap opacity-0"
